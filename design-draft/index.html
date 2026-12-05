@@ -9,19 +9,26 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=202612051655">
-<link rel="stylesheet" href="base.css?v=202612051655">
-<link rel="stylesheet" href="sidebar.css?v=202612051655">
-<link rel="stylesheet" href="tree.css?v=202612051655">
-<link rel="stylesheet" href="chat.css?v=202612051655">
-<link rel="stylesheet" href="merge.css?v=202612051655">
-<link rel="stylesheet" href="interact.css?v=202612051655">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=202612051702">
+<link rel="stylesheet" href="base.css?v=202612051702">
+<link rel="stylesheet" href="shell.css?v=202612051702">
+<link rel="stylesheet" href="tree.css?v=202612051702">
+<link rel="stylesheet" href="chat.css?v=202612051702">
+<link rel="stylesheet" href="merge.css?v=202612051702">
+<link rel="stylesheet" href="interact.css?v=202612051702">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></symbol>
+    <symbol id="i-sidebar-right" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M10 2.75v10.5"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 16 16"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"/><path d="M8 6.75v4M6 8.75h4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M6 14h4M8 11.25V14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7.25 8 10.75l3.5-3.5M3 13.5h10"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.75 12.5a3 3 0 0 1-.35-5.98 4 4 0 0 1 7.7-.77A3.25 3.25 0 0 1 11.5 12.5z"/></symbol>
     <symbol id="i-split" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M8 2.75v10.5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
     <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></symbol>
@@ -42,57 +49,24 @@
   </defs>
 </svg>
 
+<header class="topbar" aria-label="Projekte">
+  <button class="icon-btn" id="toggle-left" title="Linke Leiste (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <button class="icon-btn" id="open-project" title="Projekt öffnen oder anlegen (⌘O)"><svg class="icon"><use href="#i-plus"/></svg></button>
+  <div class="topbar-actions">
+    <button class="btn btn-ghost" id="open-state" title="Projekt-Stand öffnen"><svg class="icon"><use href="#i-doc"/></svg>state.md</button>
+    <button class="icon-btn" id="toggle-mode" title="Hell / Dunkel"><svg class="icon"><use href="#i-sun"/></svg></button>
+    <button class="icon-btn" id="toggle-right" title="Rechte Leiste (⌥⌘B)"><svg class="icon"><use href="#i-sidebar-right"/></svg></button>
+  </div>
+</header>
+
 <div class="window" id="window">
 
-  <aside class="sidebar" aria-label="Projektleiste">
-    <div class="sb-top">
-      <button class="icon-btn" id="toggle-sidebar" title="Projektleiste (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
-      <div class="sb-top-actions label">
-        <button class="icon-btn" data-soon title="Suchen"><svg class="icon"><use href="#i-search"/></svg></button>
-        <button class="icon-btn" data-soon title="Neues Projekt"><svg class="icon"><use href="#i-plus"/></svg></button>
-      </div>
-    </div>
-
-    <nav class="sb-scroll">
-      <div class="sb-section">
-        <div class="sb-head label">Projekte</div>
-        <a class="sb-row is-active" href="#" title="Café-Landingpage"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Café-Landingpage</span></a>
-        <a class="sb-row" href="#" data-soon="Im Draft ist nur Café-Landingpage befüllt" title="Bachelorarbeit"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Bachelorarbeit</span></a>
-        <a class="sb-row" href="#" data-soon="Im Draft ist nur Café-Landingpage befüllt" title="Portfolio 2027"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Portfolio 2027</span></a>
-      </div>
-
-      <div class="sb-section">
-        <div class="sb-head label">Projekt-Stand</div>
-        <a class="sb-row" href="#" id="sb-state" title="Projekt-Stand"><svg class="icon"><use href="#i-doc"/></svg><span class="label">state.md</span><span class="kbd label" id="state-count"></span></a>
-      </div>
-    </nav>
-
-    <div class="sb-foot">
-      <span class="avatar">LM</span>
-      <span class="label sb-user">Lucas<span>Claude Code · lokal</span></span>
-      <button class="icon-btn label" data-soon title="Einstellungen"><svg class="icon"><use href="#i-settings"/></svg></button>
-    </div>
-  </aside>
+  <aside class="sidebar" aria-label="Linke Leiste"></aside>
 
   <main class="stage">
-    <header class="titlebar">
-      <div class="titlebar-title">
-        <span class="title">Café-Landingpage</span>
-        <span class="crumb" id="crumb"></span>
-      </div>
-      <div class="titlebar-actions">
-        <button class="icon-btn" id="toggle-mode" title="Hell / Dunkel"><svg class="icon"><use href="#i-sun"/></svg></button>
-      </div>
-    </header>
-
     <div class="canvas" id="canvas">
       <div class="canvas-toolbar">
-        <div class="tool-group" role="group" aria-label="Zoom">
-          <button class="icon-btn" id="zoom-out" title="Verkleinern (⌘−)"><svg class="icon"><use href="#i-zoom-out"/></svg></button>
-          <button class="zoom-value" id="zoom-value" title="Auf 100 % setzen">100 %</button>
-          <button class="icon-btn" id="zoom-in" title="Vergrößern (⌘+)"><svg class="icon"><use href="#i-zoom-in"/></svg></button>
-          <button class="icon-btn" id="zoom-fit" title="Einpassen (⌘0)"><svg class="icon"><use href="#i-fit"/></svg></button>
-        </div>
         <div class="tool-actions">
           <button class="btn btn-secondary" id="btn-fork"><svg class="icon"><use href="#i-branch"/></svg>Abzweigen</button>
           <button class="btn btn-primary" id="btn-merge"><svg class="icon"><use href="#i-merge"/></svg><span>Mergen</span></button>
@@ -105,7 +79,6 @@
         <div class="tip" id="tip" hidden></div>
       </div>
 
-      <div class="canvas-hint">Zwei Finger: bewegen · Pinch: zoomen · Karte ziehen: verschieben</div>
       <div class="concept-note canvas-note">Unabhängiges Konzept, nicht von Anthropic</div>
 
       <div class="popover" id="fork-pop" hidden>
@@ -116,6 +89,13 @@
           <button class="btn btn-secondary" data-close-pop>Abbrechen</button>
           <button class="btn btn-primary" id="fork-go">Abzweigen</button>
         </div>
+      </div>
+
+      <div class="empty-project" id="empty-project" hidden>
+        <svg class="icon"><use href="#i-folder"/></svg>
+        <strong id="empty-name"></strong>
+        <span>Noch kein Chat in diesem Projekt. Der erste Chat wird zu Main.</span>
+        <button class="btn btn-primary" data-soon="Im Draft ist nur Café-Landingpage befüllt">Ersten Chat starten</button>
       </div>
 
       <section class="merge-card" id="merge" aria-label="Merge-Vorschlag" hidden></section>
@@ -129,6 +109,28 @@
 
 </div>
 <div class="menu" id="menu" hidden></div>
-<script src="app.js?v=202612051655"></script>
+
+<div class="scrim" id="finder" hidden>
+  <div class="finder" role="dialog" aria-modal="true" aria-label="Projekt öffnen">
+    <aside class="finder-side">
+      <div class="finder-head label">Favoriten</div>
+      <div id="finder-places"></div>
+    </aside>
+    <div class="finder-main">
+      <div class="finder-bar">
+        <button class="icon-btn" id="finder-back" title="Zurück"><svg class="icon"><use href="#i-chevron-left"/></svg></button>
+        <div class="finder-path" id="finder-path"></div>
+        <button class="btn btn-secondary" id="finder-new"><svg class="icon"><use href="#i-folder-plus"/></svg>Neuer Ordner</button>
+      </div>
+      <div class="finder-list" id="finder-list" role="listbox"></div>
+      <div class="finder-foot">
+        <span class="finder-hint"></span>
+        <button class="btn btn-secondary" id="finder-cancel">Abbrechen</button>
+        <button class="btn btn-primary" id="finder-open">Öffnen</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="app.js?v=202612051702"></script>
 </body>
 </html>

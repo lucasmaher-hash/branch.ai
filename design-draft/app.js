@@ -9,7 +9,7 @@ const LANE = 120, STEP = 44, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 232
 const t = (r) => T0 + r * STEP
 
 // state: main · open · conflict · merged · discarded   ·   pending = Einträge aus dem Eltern-Branch, die noch fehlen
-const branches = [
+let branches = [
   { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 4, pos: 280, task: 'Seitenstruktur abstimmen', notes: ['Zielgruppe und Ton stehen', 'Farbschema ist gemergt'] },
   { id: 'farbschema', name: 'Farbschema', parent: 'main', fork: 2, from: 3, to: 5, state: 'merged', mergeRow: 6, pos: 200 },
   { id: 'texte', name: 'Texte', parent: 'main', fork: 3, from: 4, to: 7, state: 'open', pending: 2, pos: 400, task: 'Headline und Footer', notes: ['Headline: „Guter Kaffee, ohne Eile.“', 'Offen: Öffnungszeiten'] },
@@ -20,7 +20,7 @@ const byId = (id) => branches.find((b) => b.id === id)
 
 const U = (t) => ({ r: 'user', t: esc(t) })
 const C = (t, chips) => ({ r: 'claude', t, chips })
-const messages = {
+let messages = {
   main: [
     U('Wir bauen eine Landingpage für ein kleines Café in Haidhausen. Wer ist die Zielgruppe?'),
     C('<p>Mein Vorschlag: Leute zwischen 25 und 40 aus dem Viertel, die bewusst eine Pause machen. Ton: warm, ruhig, ohne Kitsch.</p>', [['new', 'Entscheidung · Zielgruppe']]),
@@ -52,7 +52,7 @@ const messages = {
   ],
 }
 
-const stateEntries = [
+let stateEntries = [
   ['Entscheidung', 'Zielgruppe: 25–40, aus dem Viertel', 'Main · Runde 1'],
   ['Entscheidung', 'Ton: warm, ruhig, ohne Kitsch', 'Main · Runde 1'],
   ['Entscheidung', 'Seitenaufbau: Hero, Karte, Über uns, Kontakt', 'Main · Runde 3'],
@@ -67,7 +67,7 @@ const stateEntries = [
   ['Daten', 'Instagram: @cafe.ecke', 'Main · Runde 6'],
 ].map(([kind, text, src]) => ({ kind, text, src }))
 
-const proposals = {
+let proposals = {
   texte: {
     items: [
       { type: 'new', kind: 'Entscheidung', text: 'Headline: „Guter Kaffee, ohne Eile.“', src: 'Texte · Runde 7' },
@@ -81,6 +81,91 @@ const proposals = {
     items: [{ type: 'new', kind: 'Daten', text: 'Preisliste: 14 Getränke, 6 Kuchen', src: 'Preise · Runde 8' }],
     conflict: { topic: 'Cappuccino', main: '3,20 €', mainSrc: 'Runde 6', branch: '3,50 €', branchSrc: 'Runde 9' },
   },
+}
+
+// ---------- Weitere Mock-Projekte (immer mindestens drei befüllt) ----------
+const mkState = (rows) => rows.map(([kind, text, src]) => ({ kind, text, src }))
+const DATA = {
+  'Café-Landingpage': { branches, messages, stateEntries, proposals, open: 'texte' },
+  'Bachelorarbeit': {
+    open: 'interviews',
+    branches: [
+      { id: 'main', name: 'Main', parent: null, from: 1, to: 8, state: 'main', checkpoint: 5, pos: 280, task: 'Gliederung festlegen', notes: ['Thema: Pflegebett für zuhause', 'Literatur ist gemergt'] },
+      { id: 'literatur', name: 'Literatur', parent: 'main', fork: 1, from: 2, to: 4, state: 'merged', mergeRow: 5, pos: 200 },
+      { id: 'interviews', name: 'Interviews', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pending: 1, pos: 400, task: 'Interviewleitfaden', notes: ['12 Fragen an Pflegekräfte', 'Offen: Termin mit Station 3'] },
+      { id: 'titel', name: 'Titel-Ideen', parent: 'interviews', fork: 6, from: 7, to: 8, state: 'discarded', pos: 520 },
+      { id: 'kapitel3', name: 'Kapitel 3', parent: 'main', fork: 7, from: 8, to: 9, state: 'conflict', pos: 160, task: 'Anforderungen', notes: ['Liegehöhe 40–80 cm', 'Seitengitter: Norm oder Studie?'] },
+    ],
+    messages: {
+      main: [U('Meine Bachelorarbeit: ein Pflegebett für die Pflege zuhause. Hilf mir mit der Gliederung.'),
+        C('<p>Vorschlag: Einleitung, Nutzergruppen, Anforderungen, Konzept, Entwurf, Fazit. Die Literatur würde ich in einem eigenen Branch sammeln.</p>', [['new', 'Entscheidung · Gliederung']])],
+      literatur: [U('Sammle die wichtigsten Quellen zu Pflegebetten.'), C('<p>Acht Quellen, davon drei Normen und zwei Studien zur Rückenbelastung beim Umlagern.</p>', [['merged', 'Gemergt · Literatur']])],
+      interviews: [U('Schreib einen Leitfaden für Interviews mit Pflegekräften.'),
+        C('<p>Zwölf Fragen in drei Blöcken: Alltag, Belastung, Wünsche. Pro Interview etwa 30 Minuten.</p><ol><li>Wie oft verstellen Sie das Bett pro Schicht?</li><li>Wo tut es nach der Schicht weh?</li><li>Was würden Sie sofort ändern?</li></ol>', [['new', 'Ergebnis · Leitfaden']]),
+        U('Gut. Station 3 hat noch keinen Termin.'), C('<p>Notiert als offener Punkt. Er geht beim Merge mit in den Projekt-Stand.</p>', [['new', 'Daten · Termin offen']])],
+      titel: [U('Zehn Titel für die Arbeit.'), C('<ol><li>„Aufrecht pflegen“</li><li>„Das Bett als Werkzeug“</li></ol><p>… und acht weitere.</p>'), U('Noch zu früh. Verwerfen.')],
+      kapitel3: [U('Welche Liegehöhe braucht das Bett?'), C('<p>40 bis 80 cm, damit Pflegekräfte ohne Bücken arbeiten.</p>', [['new', 'Daten · Liegehöhe']]),
+        U('In Main steht die Norm für das Seitengitter, oder?'), C('<p>Ja. Ich habe die Werte aus einer Studie genommen. Beim Merge zeige ich das als Konflikt.</p>', [['conflict', 'Konflikt · Seitengitter']])],
+    },
+    stateEntries: mkState([
+      ['Entscheidung', 'Thema: Pflegebett für zuhause', 'Main · Runde 1'],
+      ['Entscheidung', 'Gliederung mit 6 Kapiteln', 'Main · Runde 2'],
+      ['Entscheidung', 'Methode: Interviews und Beobachtung', 'Main · Runde 4'],
+      ['Ergebnis', '8 Quellen, davon 3 Normen', 'Literatur · Runde 4'],
+      ['Ergebnis', 'Zeitplan bis März 2027', 'Main · Runde 6'],
+      ['Daten', 'Abgabe: 15.03.2027', 'Main · Runde 1'],
+      ['Daten', 'Seitengitter laut Norm: 22 cm über Matratze', 'Main · Runde 7'],
+    ]),
+    proposals: {
+      interviews: { items: [
+        { type: 'new', kind: 'Ergebnis', text: 'Interviewleitfaden mit 12 Fragen', src: 'Interviews · Runde 6' },
+        { type: 'new', kind: 'Daten', text: 'Termin Station 3: offen', src: 'Interviews · Runde 8' }] },
+      kapitel3: { items: [{ type: 'new', kind: 'Daten', text: 'Liegehöhe 40–80 cm', src: 'Kapitel 3 · Runde 8' }],
+        conflict: { topic: 'Seitengitter', main: '22 cm (Norm)', mainSrc: 'Runde 7', branch: '26 cm (Studie)', branchSrc: 'Runde 9' } },
+    },
+  },
+  'Portfolio 2027': {
+    open: 'casestudy',
+    branches: [
+      { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 3, pos: 280, task: 'Projektauswahl', notes: ['5 Projekte, Scan-App zuerst', 'Layout ist gemergt'] },
+      { id: 'layout', name: 'Layout', parent: 'main', fork: 2, from: 3, to: 5, state: 'merged', mergeRow: 6, pos: 200 },
+      { id: 'casestudy', name: 'Case Study', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pos: 400, task: 'Case Study gliedern', notes: ['Problem, Prozess, Ergebnis', 'Offen: Screenshots v2'] },
+      { id: 'video', name: 'Intro-Video', parent: 'casestudy', fork: 6, from: 7, to: 8, state: 'discarded', pos: 520 },
+      { id: 'bio', name: 'Über mich', parent: 'main', fork: 6, from: 7, to: 8, state: 'conflict', pos: 160, task: 'Bio-Text', notes: ['3 Sätze, Ich-Form', 'Standort: München oder remote?'] },
+    ],
+    messages: {
+      main: [U('Welche Projekte kommen ins Portfolio 2027?'), C('<p>Fünf, mit der Scan-App vorn. Sie zeigt den ganzen Weg von der Recherche bis zur fertigen App.</p>', [['new', 'Entscheidung · Auswahl']])],
+      layout: [U('Ein ruhiges Raster für die Projektseiten.'), C('<p>Zwölf Spalten, große Bilder, Text nur in der mittleren Breite. Ist in Main gemergt.</p>', [['merged', 'Gemergt · Layout']])],
+      casestudy: [U('Gliedere die Case Study zur Scan-App.'),
+        C('<p>Drei Teile, je eine Bildschirmhöhe:</p><ol><li>Problem: Wohnungssuche ist unübersichtlich.</li><li>Prozess: Interviews, Wireframes, Tests.</li><li>Ergebnis: App mit Scan und Vergleich.</li></ol>', [['new', 'Ergebnis · Gliederung']]),
+        U('Die Screenshots von v2 fehlen noch.'), C('<p>Notiert. Ich lasse an der Stelle einen Platzhalter mit Bildunterschrift.</p>', [['new', 'Daten · Screenshots offen']])],
+      video: [U('Brauche ich ein Intro-Video?'), C('<p>Es kostet viel Zeit und wird selten ganz angesehen. Ein Bild mit Bewegung reicht.</p>'), U('Stimmt. Verwerfen.')],
+      bio: [U('Schreib drei Sätze über mich.'), C('<p>Entwurf steht, Ich-Form, ohne Superlative.</p>', [['new', 'Ergebnis · Bio']]),
+        U('In Main steht München als Standort.'), C('<p>Ich habe „remote“ geschrieben. Beim Merge zeige ich das als Konflikt.</p>', [['conflict', 'Konflikt · Standort']])],
+    },
+    stateEntries: mkState([
+      ['Entscheidung', '5 Projekte, Scan-App zuerst', 'Main · Runde 2'],
+      ['Entscheidung', 'Raster mit 12 Spalten', 'Layout · Runde 5'],
+      ['Entscheidung', 'Texte in Ich-Form, ohne Superlative', 'Main · Runde 3'],
+      ['Ergebnis', 'Startseite als Wireframe', 'Main · Runde 5'],
+      ['Ergebnis', 'Schriftpaar: Serif und Sans', 'Layout · Runde 4'],
+      ['Daten', 'Standort: München', 'Main · Runde 6'],
+      ['Daten', 'Live bis Februar 2027', 'Main · Runde 1'],
+    ]),
+    proposals: {
+      casestudy: { items: [
+        { type: 'new', kind: 'Ergebnis', text: 'Gliederung der Case Study in 3 Teilen', src: 'Case Study · Runde 6' },
+        { type: 'new', kind: 'Daten', text: 'Screenshots v2: offen', src: 'Case Study · Runde 8' }] },
+      bio: { items: [{ type: 'new', kind: 'Ergebnis', text: 'Bio-Text, 3 Sätze', src: 'Über mich · Runde 7' }],
+        conflict: { topic: 'Standort', main: 'München', mainSrc: 'Runde 6', branch: 'remote', branchSrc: 'Runde 8' } },
+    },
+  },
+}
+function loadProject(name) {
+  const d = DATA[name]; if (!d) return
+  ;({ branches, messages, stateEntries, proposals } = d)
+  panes = [{ type: 'chat', id: d.open }]; focus = 0
+  fitPaneWidth(); render(); fit()
 }
 
 // ---------- Ansicht ----------
@@ -149,9 +234,7 @@ function renderTree() {
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
   $('#lane-heads').innerHTML = branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${t(tipRow(b)) + CARD_GAP}px; top:${b.pos - 26}px" title="Klick: öffnen · Ziehen: verschieben">
-      <i class="port in"></i><i class="port out"></i>
-      <div class="bcard-head"><span class="bcard-branch"><span class="dot ${laneColorClass(b).split(' ')[0]}"></span>${esc(b.name)}</span><span class="lane-chips">${b.state === 'main' ? '' : chipFor(b)}</span></div>
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${t(tipRow(b)) + CARD_GAP}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     </div>` : `
@@ -159,48 +242,39 @@ function renderTree() {
 }
 
 function renderSidebar() {
-  $('#state-count').textContent = stateEntries.length + ' Einträge'
-  $('#sb-state').classList.toggle('is-selected', panes[focus]?.type === 'state')
-  const open = branches.filter((b) => b.state !== 'merged' && b.state !== 'discarded').length
-  $('#crumb').textContent = `${branches.length} Branches · ${open} offen`
+  renderTabs()
 }
 
 // ---------- Panes ----------
 const readOnly = (b) => b.state === 'merged' || b.state === 'discarded'
 function paneChat(b, i) {
   const p = byId(b.parent)
-  const crumb = p ? `von ${p.name} · Runde ${b.fork}` : `${b.to} Runden · Checkpoint bei Runde ${b.checkpoint}`
   const msgs = messages[b.id] || []
   const list = msgs.length ? msgs.map((m) => m.r === 'user'
     ? `<div class="msg user">${m.t}</div>`
     : `<div class="msg claude${m.typing ? ' typing' : ''}">${m.t}${m.chips ? `<div class="results">${m.chips.map(([c, l]) => `<span class="chip ${c}">${l}</span>`).join('')}</div>` : ''}</div>`).join('')
     : `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p?.name || 'Main')} bis Runde ${b.fork}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
-  const note = p ? `<div class="fork-note">${icon('branch')}Abgezweigt von ${esc(p.name)} bei Runde ${b.fork}</div>` : ''
   const composer = readOnly(b)
     ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(p.name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
     : `<form class="composer" data-send="${i}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht"></textarea>
-        <div class="composer-bar"><button class="icon-btn" type="button" data-soon title="Datei anhängen">${icon('paperclip')}</button>
-        <span class="model">Claude Code · lokal</span><button class="send" type="submit" title="Senden (Enter)">${icon('arrow-up')}</button></div></form>`
+        <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)">${icon('arrow-up')}</button></div></form>`
   return `
     <header class="titlebar pane-head">
-      <span class="dot ${laneColorClass(b).split(' ')[0]}"></span>
-      <div class="titlebar-title"><span class="title">${esc(b.name)}</span><span class="crumb">${crumb}</span></div>
+      <div class="titlebar-title"><span class="title">${esc(b.name)}</span></div>
       <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
-        <button class="icon-btn" data-split="${i}" title="In neuer Pane öffnen">${icon('split')}</button>
         <button class="icon-btn" data-menu="${i}" title="Mehr">${icon('more')}</button>
         ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}
       </div>
     </header>
     ${b.pending ? `<div class="push-hint" role="status"><span>${esc(p?.name || 'Main')} hat <strong>${b.pending} neue Einträge</strong> seit dem Abzweig</span><button class="btn btn-ghost" data-pull="${b.id}">Übernehmen</button></div>` : ''}
-    <div class="messages">${note}${list}</div>
+    <div class="messages">${list}</div>
     ${composer}`
 }
 function paneState(i) {
   const groups = ['Entscheidung', 'Ergebnis', 'Daten']
   return `
     <header class="titlebar pane-head">
-      ${icon('doc')}
-      <div class="titlebar-title"><span class="title">Projekt-Stand</span><span class="crumb">state.md · ${stateEntries.length} Einträge</span></div>
+      <div class="titlebar-title"><span class="title">Projekt-Stand</span></div>
       <div class="titlebar-actions">${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}</div>
     </header>
     <div class="state-list">
@@ -221,10 +295,10 @@ function updateToolbar() {
   mergeBtn.querySelector('span').textContent = f && f.state !== 'main' ? `${f.name} mergen` : 'Mergen'
   $('#btn-fork').disabled = !f || readOnly(f)
 }
-const maxPanes = () => Math.max(1, Math.floor((innerWidth - ($('#window').classList.contains('sidebar-closed') ? 48 : 280) - 6 - 360) / 360))
+const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
+const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - 6 - 360) / 360))
 function fitPaneWidth() {
-  const sidebar = $('#window').classList.contains('sidebar-closed') ? 48 : 280
-  const free = innerWidth - sidebar - 6 - 360
+  const free = innerWidth - leftW() - 6 - 360
   $('#window').style.setProperty('--chat-w', Math.min(free, panes.length * 420 + (panes.length === 1 ? 20 : 0)) + 'px')
 }
 function render() { renderTree(); renderSidebar(); renderPanes() }
@@ -267,7 +341,6 @@ function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
   canvas.style.backgroundSize = `${24 * view.z}px ${24 * view.z}px`
   canvas.style.backgroundPosition = `${view.x}px ${view.y}px`
-  $('#zoom-value').textContent = Math.round(view.z * 100) + ' %'
 }
 function zoomAt(cx, cy, factor) {
   const r = canvas.getBoundingClientRect()
@@ -335,10 +408,6 @@ $('#graph').addEventListener('mouseover', (e) => {
 })
 $('#graph').addEventListener('mouseleave', () => ($('#tip').hidden = true))
 
-$('#zoom-in').onclick = () => zoomCenter(1.2)
-$('#zoom-out').onclick = () => zoomCenter(1 / 1.2)
-$('#zoom-value').onclick = () => zoomCenter(1 / view.z)
-$('#zoom-fit').onclick = fit
 
 // ---------- Merge ----------
 let draft = null // aktueller Merge-Vorschlag mit Auswahl
@@ -472,18 +541,22 @@ $('#panes').addEventListener('keydown', (e) => {
 })
 
 // ---------- Projektleiste, Titelleiste, Tastatur ----------
-$('#sb-state').addEventListener('click', (e) => { e.preventDefault(); openState() })
+$('#open-state').addEventListener('click', openState)
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
   if (!e.target.closest('#menu, [data-menu]')) $('#menu').hidden = true
   if (!e.target.closest('#fork-pop, #btn-fork')) $('#fork-pop').hidden = true
 })
-const toggleSidebar = () => { $('#window').classList.toggle('sidebar-closed'); fitPaneWidth() }
-$('#toggle-sidebar').onclick = toggleSidebar
+const toggleLeft = () => { $('#toggle-left').classList.toggle('is-on', !$('#window').classList.toggle('left-closed')); fitPaneWidth() }
+const toggleRight = () => { $('#toggle-right').classList.toggle('is-on', !$('#window').classList.toggle('right-closed')) }
+$('#toggle-left').onclick = toggleLeft
+$('#toggle-right').onclick = toggleRight
 $('#toggle-mode').onclick = () => { const r = document.documentElement; r.dataset.mode = r.dataset.mode === 'dark' ? 'light' : 'dark' }
 document.addEventListener('keydown', (e) => {
+  if (!$('#finder').hidden) return finderKey(e)
   if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return }
-  if (e.metaKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar() }
+  if (e.metaKey && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleRight() : toggleLeft() }
+  else if (e.metaKey && e.code === 'KeyO') { e.preventDefault(); openFinder() }
   else if (e.metaKey && e.key === '0') { e.preventDefault(); fit() }
   else if (e.metaKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCenter(1.2) }
   else if (e.metaKey && e.key === '-') { e.preventDefault(); zoomCenter(1 / 1.2) }
@@ -493,13 +566,110 @@ document.addEventListener('keydown', (e) => {
 // Pane-Breite ziehen
 $('#grip').addEventListener('pointerdown', (e) => {
   const sx = e.clientX, w0 = $('#panes').getBoundingClientRect().width
-  const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - 400 - 280, Math.max(360 * panes.length, w0 + sx - m.clientX)) + 'px')
+  const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - 400 - leftW(), Math.max(360 * panes.length, w0 + sx - m.clientX)) + 'px')
   const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
   addEventListener('pointermove', move); addEventListener('pointerup', up)
 })
 addEventListener('resize', fitPaneWidth)
 
+// ---------- Projekte als Tabs ----------
+const projects = Object.keys(DATA).map((name) => ({ name, full: true }))
+let activeProject = 0
+function renderTabs() {
+  $('#tabs').innerHTML = projects.map((p, k) => `
+    <div class="tab${k === activeProject ? ' is-active' : ''}" role="tab" data-tab="${k}" title="${esc(p.name)}"><span class="tab-name">${esc(p.name)}</span>
+      <button class="tab-close" data-tab-close="${k}" title="Projekt schließen">${icon('x')}</button></div>`).join('')
+  const p = projects[activeProject]
+  $('#window').classList.toggle('is-empty', !p.full)
+  $('#empty-project').hidden = !!p.full
+  $('#empty-name').textContent = p.name
+  document.title = `${p.name} · Branch AI`
+}
+function activateProject(k) {
+  const changed = k !== activeProject; activeProject = k; closeOverlays(); $('#merge').hidden = true
+  if (changed && projects[k].full) loadProject(projects[k].name); else renderTabs()
+}
+$('#tabs').addEventListener('click', (e) => {
+  const close = e.target.closest('[data-tab-close]')
+  if (close) {
+    if (projects.length === 1) return toast('Ein Projekt bleibt immer offen')
+    const k = +close.dataset.tabClose
+    projects.splice(k, 1)
+    if (k === activeProject) { activeProject = -1; return activateProject(Math.max(0, k - 1)) }
+    if (activeProject > k) activeProject--
+    return renderTabs()
+  }
+  const tab = e.target.closest('[data-tab]'); if (tab) activateProject(+tab.dataset.tab)
+})
+
+// ---------- Finder: Ordner öffnen oder anlegen ----------
+const fs = {
+  'Schreibtisch': [['Entwürfe', 'Heute, 09:12'], ['Screenshots', 'Gestern, 18:40']],
+  'Dokumente': [['Projekte', 'Heute, 10:03'], ['Uni', '28.11.2026'], ['Rechnungen', '14.11.2026']],
+  'Dokumente/Projekte': [['Café-Landingpage', 'Heute, 10:03'], ['Bachelorarbeit', 'Gestern, 21:15'], ['Portfolio 2027', '02.12.2026'], ['Werkstatt-Website', '24.11.2026'], ['Umzug 2027', '19.11.2026']],
+  'Dokumente/Uni': [['Ergonomie', '27.11.2026'], ['Designfabrik', '26.11.2026']],
+  'Downloads': [['Moodboard-Export', '01.12.2026']],
+  'iCloud Drive': [['Notizen', '30.11.2026'], ['Fotos Café', '29.11.2026']],
+}
+const places = [['Schreibtisch', 'monitor'], ['Dokumente', 'folder'], ['Downloads', 'download'], ['iCloud Drive', 'cloud']]
+let fPath = 'Dokumente/Projekte', fSel = null
+function renderFinder() {
+  const root = fPath.split('/')[0]
+  $('#finder-places').innerHTML = places.map(([n, i]) => `<button class="place${n === root ? ' is-active' : ''}" data-place="${n}">${icon(i)}<span>${n}</span></button>`).join('')
+  $('#finder-path').innerHTML = fPath.split('/').map((p) => `<span>${esc(p)}</span>`).join(icon('chevron-right'))
+  $('#finder-back').disabled = !fPath.includes('/')
+  const items = fs[fPath] || []
+  $('#finder-list').innerHTML = items.length ? items.map(([n, d]) => {
+    return `<button class="frow${fSel === n ? ' is-selected' : ''}" data-f="${esc(n)}"><span class="fname">${icon('folder')}<b>${esc(n)}</b></span></button>`
+  }).join('') : '<div class="finder-empty">Ordner ist leer</div>'
+}
+function openFinder() { closeOverlays(); fSel = null; $('#finder').hidden = false; renderFinder() }
+const closeFinder = () => ($('#finder').hidden = true)
+function finderOpen() {
+  const name = fSel || fPath.split('/').pop()
+  const k = projects.findIndex((p) => p.name === name)
+  closeFinder()
+  if (k >= 0) return activateProject(k)
+  projects.push({ name, full: !!DATA[name] }); activateProject(projects.length - 1)
+  toast(`„${name}“ als Projekt geöffnet`)
+}
+function finderNew() {
+  const items = fs[fPath] || (fs[fPath] = [])
+  const row = document.createElement('div'); row.className = 'frow is-selected'
+  row.innerHTML = `<span class="fname">${icon('folder')}<input value="Neuer Ordner" aria-label="Ordnername"></span>`
+  $('#finder-list').querySelector('.finder-empty')?.remove()
+  $('#finder-list').prepend(row)
+  const input = row.querySelector('input'); input.select()
+  const commit = () => {
+    if (!row.isConnected) return
+    let name = input.value.trim() || 'Neuer Ordner', n = 2
+    while (items.some(([x]) => x === name)) name = `${input.value.trim() || 'Neuer Ordner'} ${n++}`
+    items.unshift([name, 'Jetzt']); fSel = name; renderFinder()
+  }
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); if (e.key === 'Escape') renderFinder() })
+  input.addEventListener('blur', commit)
+}
+function finderKey(e) {
+  if (e.key === 'Escape') closeFinder()
+  else if (e.key === 'Enter' && !e.target.matches('input')) finderOpen()
+}
+$('#open-project').onclick = openFinder
+$('#finder-cancel').onclick = closeFinder
+$('#finder-open').onclick = finderOpen
+$('#finder-new').onclick = finderNew
+$('#finder-back').onclick = () => { fSel = fPath.split('/').pop(); fPath = fPath.split('/').slice(0, -1).join('/'); renderFinder() }
+$('#finder').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) return closeFinder()
+  const pl = e.target.closest('[data-place]'); if (pl) { fPath = pl.dataset.place; fSel = null; return renderFinder() }
+  const row = e.target.closest('[data-f]'); if (row) { fSel = row.dataset.f; renderFinder() }
+})
+$('#finder').addEventListener('dblclick', (e) => {
+  const row = e.target.closest('[data-f]'); if (!row) return
+  fPath += '/' + row.dataset.f; fSel = null; renderFinder()
+})
+
 // ---------- Start ----------
 if (location.hash.includes('dark')) document.documentElement.dataset.mode = 'dark'
+$('#toggle-left').classList.add('is-on'); $('#toggle-right').classList.add('is-on')
 fitPaneWidth(); render(); applyView()
 if (location.hash.includes('merge')) openMerge()
