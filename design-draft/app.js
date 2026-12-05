@@ -306,6 +306,7 @@ function fitPaneWidth() {
 function render() { renderTree(); renderSidebar(); renderPanes(); save() }
 
 function openBranch(id, newPane = false) {
+  $('#window').classList.remove('right-closed')
   const target = { type: 'chat', id }
   const existing = panes.findIndex((p) => p.type === 'chat' && p.id === id)
   if (existing >= 0 && !newPane) focus = existing
@@ -314,6 +315,7 @@ function openBranch(id, newPane = false) {
   render()
 }
 function openState() {
+  $('#window').classList.remove('right-closed')
   const i = panes.findIndex((p) => p.type === 'state')
   if (i >= 0) focus = i
   else if (panes.length < maxPanes()) { panes.push({ type: 'state' }); focus = panes.length - 1; fitPaneWidth() }
@@ -382,16 +384,16 @@ let drag = null
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   const head = e.target.closest('.lane-head')
-  if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sy: e.clientY, p0: byId(head.dataset.id).pos, moved: false }; head.setPointerCapture(e.pointerId); return }
+  if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sx: e.clientX, sy: e.clientY, p0: byId(head.dataset.id).pos, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch {} return }
   if (e.target.closest('button, input, .merge-card, .popover, .lane')) return
   drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x0: view.x, y0: view.y }
-  canvas.classList.add('is-panning'); canvas.setPointerCapture(e.pointerId)
+  canvas.classList.add('is-panning'); try { canvas.setPointerCapture(e.pointerId) } catch {}
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return
   if (drag.kind === 'pan') { view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
   const dy = (e.clientY - drag.sy) / view.z
-  if (Math.abs(dy) > 3) drag.moved = true
+  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (drag.moved) { drag.b.pos = Math.max(LANE / 2, Math.round((drag.p0 + dy) / 4) * 4); renderTree(); world.classList.add('is-dragging') }
 })
 canvas.addEventListener('pointerup', (e) => {

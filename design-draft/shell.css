@@ -145,3 +145,6 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 1024px; 
 .float-toggle.left { margin-right: auto; }
 .left-closed .float-toggle.left, .right-closed .float-toggle.right { display: inline-grid; }
 .finder-list { padding-top: var(--pad-md); }
+
+/* Karten und Spuren: Klick öffnet den Chat */
+.world .lane-head, .world .lane-head.bcard, .graph .lane { cursor: pointer; }
