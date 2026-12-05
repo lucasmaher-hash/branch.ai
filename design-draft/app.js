@@ -253,7 +253,8 @@ function paneChat(b, i) {
   const list = msgs.length ? msgs.map((m) => m.r === 'user'
     ? `<div class="msg user">${m.t}</div>`
     : `<div class="msg claude${m.typing ? ' typing' : ''}">${m.t}${m.chips ? `<div class="results">${m.chips.map(([c, l]) => `<span class="chip ${c}">${l}</span>`).join('')}</div>` : ''}</div>`).join('')
-    : `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p?.name || 'Main')} bis Runde ${b.fork}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
+    : (p ? `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p.name)} bis Runde ${b.fork}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
+      : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
     ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(p.name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
     : `<form class="composer" data-send="${i}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht"></textarea>
@@ -302,7 +303,7 @@ function fitPaneWidth() {
   const free = innerWidth - leftW() - 6 - 360
   $('#window').style.setProperty('--chat-w', Math.min(free, panes.length * 420 + (panes.length === 1 ? 20 : 0)) + 'px')
 }
-function render() { renderTree(); renderSidebar(); renderPanes() }
+function render() { renderTree(); renderSidebar(); renderPanes(); save() }
 
 function openBranch(id, newPane = false) {
   const target = { type: 'chat', id }
@@ -472,7 +473,7 @@ function applyMerge() {
   delete proposals[b.id]
   $('#merge').hidden = true
   render()
-  toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} Einträge im Projekt-Stand`)
+  toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} ${fresh.length === 1 ? 'Eintrag' : 'Einträge'} im Projekt-Stand`)
 }
 $('#btn-merge').onclick = openMerge
 
@@ -517,7 +518,8 @@ $('#panes').addEventListener('click', (e) => {
   else if (t.dataset.menu != null) {
     const b = byId(panes[+t.dataset.menu].id)
     const items = [['In neuer Pane öffnen', () => openBranch(b.id, true)], ['Projekt-Stand öffnen', openState],
-      ['Umbenennen …', () => { const n = prompt('Neuer Name', b.name); if (n) { b.name = n.trim(); render() } }]]
+      ['Umbenennen …', () => { const n = prompt('Neuer Name', b.name); if (n) { b.name = n.trim(); render() } }],
+      ['Demo zurücksetzen', () => { if (confirm('Alle Änderungen verwerfen und die Beispielprojekte neu laden?')) resetDemo() }, true]]
     if (!readOnly(b) && b.state !== 'main') items.push(['Verwerfen', () => { b.state = 'discarded'; b.pending = 0; render(); toast(`${b.name} verworfen`) }, true])
     openMenu(t, items)
   }
@@ -531,15 +533,71 @@ $('#panes').addEventListener('submit', (e) => {
   b.to += 1
   if (b.id === 'main') branches.filter((o) => o.parent === 'main' && !['merged', 'discarded'].includes(o.state)).forEach((o) => (o.pending = (o.pending || 0) + 1))
   render()
+  const short = text.length > 40 ? text.slice(0, 39) + '…' : text
+  if (b.task === b.name || b.task === 'Neues Projekt' || !b.task) b.task = short
   setTimeout(() => {
     messages[b.id].pop()
-    messages[b.id].push(C('<p>Hier stünde Claudes Antwort. Im Prototyp läuft das später über dein lokales Claude Code. Im Baum ist gerade eine neue Runde dazugekommen.</p>'))
-    renderPanes()
+    const r = mockReply(text, b)
+    messages[b.id].push(C(r.html, [[r.type, `${r.kind} · ${r.label}`]]))
+    if (b.state !== 'main') {
+      const p = proposals[b.id] || (proposals[b.id] = { items: [] })
+      p.items.push({ type: r.type, kind: r.kind, text: esc(short), src: `${b.name} · Runde ${b.to}` })
+    } else {
+      stateEntries.forEach((e) => (e.fresh = false))
+      stateEntries.push({ kind: r.kind, text: esc(short), src: `Main · Runde ${b.to}`, fresh: true })
+    }
+    render()
   }, 900)
 })
 $('#panes').addEventListener('keydown', (e) => {
   if (e.target.matches('textarea') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit() }
 })
+
+// Attrappen-Antwort: plausibel, ohne KI. Später ersetzt durch lokales Claude Code
+function mockReply(text, b) {
+  const q = /\?\s*$/.test(text), lower = text.toLowerCase()
+  const kind = /nimm|entscheid|passt|ja,|machen wir|festleg/.test(lower) ? 'Entscheidung' : /\d/.test(text) ? 'Daten' : 'Ergebnis'
+  const label = text.split(/\s+/).slice(0, 3).join(' ').replace(/[.,!?:]+$/, '')
+  const where = b.state === 'main' ? 'in den Projekt-Stand' : `beim Merge in ${byId(b.parent)?.name || 'Main'}`
+  const html = q
+    ? `<p>Kurz gesagt: Das hängt davon ab, was in ${esc(b.state === 'main' ? 'Main' : b.name)} schon feststeht. Ich würde mit der einfachsten Variante anfangen und sie im nächsten Schritt prüfen.</p><p>Soll ich das so ${where === 'in den Projekt-Stand' ? 'festhalten' : 'vormerken'}?</p>`
+    : kind === 'Entscheidung'
+      ? `<p>Notiert. Die Entscheidung geht ${where}.</p>`
+      : `<p>Erledigt. Hier ist ein erster Entwurf zu „${esc(label)}“:</p><ol><li>Kern in einem Satz</li><li>Drei Punkte zur Ausarbeitung</li><li>Offene Frage für die nächste Runde</li></ol><p>Das Ergebnis geht ${where}.</p>`
+  return { html, kind, label, type: b.state === 'main' ? 'new' : kind === 'Daten' ? 'changed' : 'new' }
+}
+
+// ---------- Speichern im Browser ----------
+const KEY = 'branch-ai-draft-v1'
+let saveTimer
+function save() {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    const clean = JSON.parse(JSON.stringify(DATA)); Object.values(clean).forEach((d) => Object.values(d.messages).forEach((list) => list.forEach((m, i) => m.typing && list.splice(i, 1))))
+    localStorage.setItem(KEY, JSON.stringify({ DATA: clean, projects, activeProject }))
+  }, 200)
+}
+function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY)); if (!s) return
+    Object.keys(DATA).forEach((k) => delete DATA[k]); Object.assign(DATA, s.DATA)
+    projects.splice(0, projects.length, ...s.projects); activeProject = Math.min(s.activeProject || 0, projects.length - 1)
+  } catch { localStorage.removeItem(KEY) }
+}
+function resetDemo() { localStorage.removeItem(KEY); location.reload() }
+
+// ---------- Neues Projekt: erster Chat ----------
+function startProject(name) {
+  DATA[name] = {
+    open: 'main',
+    branches: [{ id: 'main', name: 'Main', parent: null, from: 1, to: 1, state: 'main', checkpoint: 99, pos: 280, task: 'Neues Projekt', notes: ['Noch keine Einträge'] }],
+    messages: { main: [] }, stateEntries: [], proposals: {},
+  }
+  const p = projects.find((x) => x.name === name); if (p) p.full = true
+  loadProject(name)
+  $('#panes textarea')?.focus()
+}
+$('#start-chat').onclick = () => startProject(projects[activeProject].name)
 
 // ---------- Projektleiste, Titelleiste, Tastatur ----------
 $('#open-state').addEventListener('click', openState)
@@ -586,6 +644,7 @@ function renderTabs() {
   document.title = `${p.name} · Branch AI`
 }
 function activateProject(k) {
+  save()
   const changed = k !== activeProject; activeProject = k; closeOverlays(); $('#merge').hidden = true
   if (changed && projects[k].full) loadProject(projects[k].name); else renderTabs()
 }
@@ -640,8 +699,10 @@ function finderNew() {
   $('#finder-list').querySelector('.finder-empty')?.remove()
   $('#finder-list').prepend(row)
   const input = row.querySelector('input'); input.select()
+  let done = false
   const commit = () => {
-    if (!row.isConnected) return
+    if (done || !row.isConnected) return
+    done = true
     let name = input.value.trim() || 'Neuer Ordner', n = 2
     while (items.some(([x]) => x === name)) name = `${input.value.trim() || 'Neuer Ordner'} ${n++}`
     items.unshift([name, 'Jetzt']); fSel = name; renderFinder()
@@ -670,5 +731,7 @@ $('#finder').addEventListener('dblclick', (e) => {
 
 // ---------- Start ----------
 if (location.hash.includes('dark')) document.documentElement.dataset.mode = 'dark'
-fitPaneWidth(); render(); applyView()
+restore()
+if (projects[activeProject]?.full && DATA[projects[activeProject].name]) loadProject(projects[activeProject].name)
+fitPaneWidth(); render(); renderTabs(); applyView()
 if (location.hash.includes('merge')) openMerge()
