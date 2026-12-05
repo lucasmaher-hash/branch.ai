@@ -159,17 +159,6 @@ function renderTree() {
 }
 
 function renderSidebar() {
-  const depth = (b) => (b.parent ? depth(byId(b.parent)) + 1 : 0)
-  const ordered = []
-  const walk = (id) => branches.filter((b) => b.parent === id).forEach((b) => { ordered.push(b); walk(b.id) })
-  ordered.push(byId('main')); walk('main')
-  $('#sb-branches').innerHTML = ordered.map((b) => {
-    const cls = laneColorClass(b).split(' ')[0]
-    const chip = chipFor(b).replace(/class="chip /g, 'class="chip plain label ')
-    return `<a class="sb-row ${focusedBranch() === b ? 'is-selected' : ''}" href="#" data-open="${b.id}" title="${esc(b.name)} (⌘-Klick: neue Pane)" style="padding-left:calc(var(--pad-md) + ${Math.max(0, depth(b) - 1) * 18}px)">
-      <span class="dot ${cls}"></span><span class="label">${esc(b.name)}</span>${b.state === 'main' ? '' : chip}</a>`
-  }).join('')
-  $('#branch-count').textContent = branches.length
   $('#state-count').textContent = stateEntries.length + ' Einträge'
   $('#sb-state').classList.toggle('is-selected', panes[focus]?.type === 'state')
   const open = branches.filter((b) => b.state !== 'merged' && b.state !== 'discarded').length
@@ -483,7 +472,6 @@ $('#panes').addEventListener('keydown', (e) => {
 })
 
 // ---------- Projektleiste, Titelleiste, Tastatur ----------
-$('#sb-branches').addEventListener('click', (e) => { const a = e.target.closest('[data-open]'); if (a) { e.preventDefault(); openBranch(a.dataset.open, e.metaKey) } })
 $('#sb-state').addEventListener('click', (e) => { e.preventDefault(); openState() })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
