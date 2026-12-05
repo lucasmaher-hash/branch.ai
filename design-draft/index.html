@@ -9,13 +9,13 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=202612051702">
-<link rel="stylesheet" href="base.css?v=202612051702">
-<link rel="stylesheet" href="shell.css?v=202612051702">
-<link rel="stylesheet" href="tree.css?v=202612051702">
-<link rel="stylesheet" href="chat.css?v=202612051702">
-<link rel="stylesheet" href="merge.css?v=202612051702">
-<link rel="stylesheet" href="interact.css?v=202612051702">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261205170435">
+<link rel="stylesheet" href="base.css?v=20261205170435">
+<link rel="stylesheet" href="shell.css?v=20261205170435">
+<link rel="stylesheet" href="tree.css?v=20261205170435">
+<link rel="stylesheet" href="chat.css?v=20261205170435">
+<link rel="stylesheet" href="merge.css?v=20261205170435">
+<link rel="stylesheet" href="interact.css?v=20261205170435">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -50,27 +50,29 @@
 </svg>
 
 <header class="topbar" aria-label="Projekte">
-  <button class="icon-btn" id="toggle-left" title="Linke Leiste (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <button class="icon-btn" id="open-project" title="Projekt öffnen oder anlegen (⌘O)"><svg class="icon"><use href="#i-plus"/></svg></button>
   <div class="topbar-actions">
     <button class="btn btn-ghost" id="open-state" title="Projekt-Stand öffnen"><svg class="icon"><use href="#i-doc"/></svg>state.md</button>
     <button class="icon-btn" id="toggle-mode" title="Hell / Dunkel"><svg class="icon"><use href="#i-sun"/></svg></button>
-    <button class="icon-btn" id="toggle-right" title="Rechte Leiste (⌥⌘B)"><svg class="icon"><use href="#i-sidebar-right"/></svg></button>
   </div>
 </header>
 
 <div class="window" id="window">
 
-  <aside class="sidebar" aria-label="Linke Leiste"></aside>
+  <aside class="sidebar" aria-label="Linke Leiste">
+    <div class="side-head"><button class="icon-btn" data-toggle="left" title="Linke Leiste ausblenden (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button></div>
+  </aside>
 
   <main class="stage">
     <div class="canvas" id="canvas">
       <div class="canvas-toolbar">
+        <button class="icon-btn float-toggle left" data-toggle="left" title="Linke Leiste einblenden (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
         <div class="tool-actions">
           <button class="btn btn-secondary" id="btn-fork"><svg class="icon"><use href="#i-branch"/></svg>Abzweigen</button>
           <button class="btn btn-primary" id="btn-merge"><svg class="icon"><use href="#i-merge"/></svg><span>Mergen</span></button>
         </div>
+        <button class="icon-btn float-toggle right" data-toggle="right" title="Rechte Leiste einblenden (⌥⌘B)"><svg class="icon"><use href="#i-sidebar-right"/></svg></button>
       </div>
 
       <div class="world" id="world">
@@ -131,6 +133,6 @@
     </div>
   </div>
 </div>
-<script src="app.js?v=202612051702"></script>
+<script src="app.js?v=20261205170435"></script>
 </body>
 </html>

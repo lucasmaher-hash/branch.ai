@@ -263,19 +263,20 @@ function paneChat(b, i) {
       <div class="titlebar-title"><span class="title">${esc(b.name)}</span></div>
       <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
         <button class="icon-btn" data-menu="${i}" title="Mehr">${icon('more')}</button>
-        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}
+        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}
       </div>
     </header>
     ${b.pending ? `<div class="push-hint" role="status"><span>${esc(p?.name || 'Main')} hat <strong>${b.pending} neue Einträge</strong> seit dem Abzweig</span><button class="btn btn-ghost" data-pull="${b.id}">Übernehmen</button></div>` : ''}
     <div class="messages">${list}</div>
     ${composer}`
 }
+const hideRight = (i) => (i === panes.length - 1 ? `<button class="icon-btn" data-toggle="right" title="Rechte Leiste ausblenden (⌥⌘B)">${icon('sidebar-right')}</button>` : '')
 function paneState(i) {
   const groups = ['Entscheidung', 'Ergebnis', 'Daten']
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title">Projekt-Stand</span></div>
-      <div class="titlebar-actions">${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}</div>
+      <div class="titlebar-actions">${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}</div>
     </header>
     <div class="state-list">
       ${groups.map((g) => `<section><h3>${{ Entscheidung: 'Entscheidungen', Ergebnis: 'Ergebnisse', Daten: 'Daten' }[g]}</h3>${stateEntries.filter((e) => e.kind === g).map((e) => `
@@ -547,10 +548,9 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu, [data-menu]')) $('#menu').hidden = true
   if (!e.target.closest('#fork-pop, #btn-fork')) $('#fork-pop').hidden = true
 })
-const toggleLeft = () => { $('#toggle-left').classList.toggle('is-on', !$('#window').classList.toggle('left-closed')); fitPaneWidth() }
-const toggleRight = () => { $('#toggle-right').classList.toggle('is-on', !$('#window').classList.toggle('right-closed')) }
-$('#toggle-left').onclick = toggleLeft
-$('#toggle-right').onclick = toggleRight
+const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
+const toggleRight = () => { $('#window').classList.toggle('right-closed') }
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
 $('#toggle-mode').onclick = () => { const r = document.documentElement; r.dataset.mode = r.dataset.mode === 'dark' ? 'light' : 'dark' }
 document.addEventListener('keydown', (e) => {
   if (!$('#finder').hidden) return finderKey(e)
@@ -670,6 +670,5 @@ $('#finder').addEventListener('dblclick', (e) => {
 
 // ---------- Start ----------
 if (location.hash.includes('dark')) document.documentElement.dataset.mode = 'dark'
-$('#toggle-left').classList.add('is-on'); $('#toggle-right').classList.add('is-on')
 fitPaneWidth(); render(); applyView()
 if (location.hash.includes('merge')) openMerge()
