@@ -5,7 +5,7 @@ const icon = (id) => `<svg class="icon"><use href="#i-${id}"/></svg>`
 
 // ---------- Daten ----------
 // Waagerecht: Zeit läuft nach rechts (t), jeder Branch ist eine Zeile (pos = senkrechte Lage)
-const LANE = 120, STEP = 44, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 232
+const LANE = 120, STEP = 44, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
 const t = (r) => T0 + r * STEP
 
 // state: main · open · conflict · merged · discarded   ·   pending = Einträge aus dem Eltern-Branch, die noch fehlen

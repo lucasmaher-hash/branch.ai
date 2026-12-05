@@ -165,7 +165,7 @@
 
 .world .lane-head.bcard {
   --c: var(--branch-open);
-  width: 232px; height: auto; padding: 0;
+  width: 176px; height: auto; padding: 0;
   display: block; border-radius: var(--radius-panel);
   background: var(--bg-surface);
   box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
