@@ -1,0 +1,66 @@
+/* Chat-Pane: Sans für Bedienung und Nutzer, Serif für Claude */
+.pane-head { background: var(--bg-page); }
+
+.push-hint {
+  height: 32px; flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm);
+  padding: 0 var(--pad-sm) 0 var(--pad-lg);
+  background: color-mix(in srgb, var(--branch-stale) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--branch-stale) 40%, transparent);
+  font-size: var(--size-footnote); line-height: var(--lh-footnote);
+  color: var(--text-primary);
+}
+.push-hint strong { font-weight: var(--weight-semibold); }
+.push-hint .btn { height: var(--h-control-nested); color: var(--text-warning); font-size: var(--size-footnote); }
+
+.messages {
+  flex: 1; overflow: auto;
+  display: flex; flex-direction: column; gap: var(--chat-item-gap);
+  padding: var(--pad-xl);
+}
+.fork-note {
+  align-self: center;
+  display: flex; align-items: center; gap: var(--gap-xs);
+  font-size: var(--size-caption); line-height: var(--lh-caption); color: var(--text-muted);
+}
+.fork-note .icon { width: 12px; height: 12px; }
+
+.msg.user {
+  align-self: flex-end; max-width: 85%;
+  padding: var(--pad-md) var(--pad-lg);
+  border-radius: var(--radius-composer);
+  background: var(--bg-user-msg);
+  font-size: var(--size-prose); line-height: var(--lh-prose);
+}
+.msg.claude {
+  font-family: var(--font-voice); font-size: var(--size-voice); line-height: var(--lh-voice);
+  font-optical-sizing: auto;
+  color: var(--text-primary);
+  margin-bottom: calc(var(--chat-reply-gap) - var(--chat-item-gap));
+}
+.msg.claude p + p, .msg.claude ol + p, .msg.claude p + ol { margin-top: .75em; }
+.msg.claude ol { margin: .75em 0 0; padding-left: 1.4em; }
+.msg.claude li + li { margin-top: .25em; }
+.results { display: flex; flex-wrap: wrap; gap: var(--gap-xs); margin-top: var(--gap-sm); font-family: var(--font-ui); }
+
+.composer {
+  flex: none; margin: 0 var(--pad-lg) var(--pad-lg);
+  padding: var(--pad-lg) var(--pad-lg) var(--pad-md);
+  border-radius: var(--radius-composer);
+  background: var(--bg-surface); box-shadow: var(--shadow-panel);
+}
+.composer:focus-within { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-sm); }
+.composer textarea {
+  width: 100%; resize: none; border: 0; outline: none; background: none;
+  font: var(--size-prose)/var(--lh-prose) var(--font-ui); color: var(--text-primary);
+}
+.composer textarea::placeholder { color: var(--text-muted); }
+.composer-bar { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-xs); }
+.model { margin-left: auto; font-size: var(--size-footnote); color: var(--text-muted); }
+.send {
+  width: 32px; height: 32px; display: grid; place-items: center;
+  border-radius: var(--radius); background: var(--fill-brand); color: #fff;
+  transition: background var(--dur-snap) var(--ease-out);
+}
+.send:hover { background: var(--fill-brand-hover); }
+.send .icon { stroke-width: 2; }

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Branch AI · Design-Draft</title>
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="sidebar.css">
+<link rel="stylesheet" href="tree.css">
+<link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="merge.css">
+<link rel="stylesheet" href="interact.css">
+</head>
+<body>
+<!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></symbol>
+    <symbol id="i-split" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M8 2.75v10.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="10.5" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 2.5 5.5 5.5 5.5"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3M6 8h4M6 10.5h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05"/></symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".75"/><circle cx="8" cy="8" r=".75"/><circle cx="12.5" cy="8" r=".75"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 16 16"><path d="M8 13V3M3.75 7.25 8 3l4.25 4.25"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3 3 7-7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-zoom-in" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3M5 7h4M7 5v4"/></symbol>
+    <symbol id="i-zoom-out" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3M5 7h4"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 16 16"><path d="m13 7.5-5.25 5.25a3 3 0 0 1-4.25-4.25L9 3a2 2 0 0 1 2.83 2.83L6.5 11.1a1 1 0 0 1-1.4-1.4L10 4.75"/></symbol>
+  </defs>
+</svg>
+
+<div class="window" id="window">
+
+  <aside class="sidebar" aria-label="Projektleiste">
+    <div class="sb-top">
+      <button class="icon-btn" id="toggle-sidebar" title="Projektleiste (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+      <div class="sb-top-actions label">
+        <button class="icon-btn" data-soon title="Suchen"><svg class="icon"><use href="#i-search"/></svg></button>
+        <button class="icon-btn" data-soon title="Neues Projekt"><svg class="icon"><use href="#i-plus"/></svg></button>
+      </div>
+    </div>
+
+    <nav class="sb-scroll">
+      <div class="sb-section">
+        <div class="sb-head label">Projekte</div>
+        <a class="sb-row is-active" href="#" title="Café-Landingpage"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Café-Landingpage</span></a>
+        <a class="sb-row" href="#" data-soon="Im Draft ist nur Café-Landingpage befüllt" title="Bachelorarbeit"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Bachelorarbeit</span></a>
+        <a class="sb-row" href="#" data-soon="Im Draft ist nur Café-Landingpage befüllt" title="Portfolio 2027"><svg class="icon"><use href="#i-folder"/></svg><span class="label">Portfolio 2027</span></a>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head label">Branches <span class="kbd" id="branch-count"></span></div>
+        <div id="sb-branches"></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head label">Projekt-Stand</div>
+        <a class="sb-row" href="#" id="sb-state" title="Projekt-Stand"><svg class="icon"><use href="#i-doc"/></svg><span class="label">state.md</span><span class="kbd label" id="state-count"></span></a>
+      </div>
+    </nav>
+
+    <div class="sb-foot">
+      <span class="avatar">LM</span>
+      <span class="label sb-user">Lucas<span>Claude Code · lokal</span></span>
+      <button class="icon-btn label" data-soon title="Einstellungen"><svg class="icon"><use href="#i-settings"/></svg></button>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <header class="titlebar">
+      <div class="titlebar-title">
+        <span class="title">Café-Landingpage</span>
+        <span class="crumb" id="crumb"></span>
+      </div>
+      <div class="titlebar-actions">
+        <button class="icon-btn" id="toggle-mode" title="Hell / Dunkel"><svg class="icon"><use href="#i-sun"/></svg></button>
+      </div>
+    </header>
+
+    <div class="canvas" id="canvas">
+      <div class="canvas-toolbar">
+        <div class="tool-group" role="group" aria-label="Zoom">
+          <button class="icon-btn" id="zoom-out" title="Verkleinern (⌘−)"><svg class="icon"><use href="#i-zoom-out"/></svg></button>
+          <button class="zoom-value" id="zoom-value" title="Auf 100 % setzen">100 %</button>
+          <button class="icon-btn" id="zoom-in" title="Vergrößern (⌘+)"><svg class="icon"><use href="#i-zoom-in"/></svg></button>
+          <button class="icon-btn" id="zoom-fit" title="Einpassen (⌘0)"><svg class="icon"><use href="#i-fit"/></svg></button>
+        </div>
+        <div class="tool-actions">
+          <button class="btn btn-secondary" id="btn-fork"><svg class="icon"><use href="#i-branch"/></svg>Abzweigen</button>
+          <button class="btn btn-primary" id="btn-merge"><svg class="icon"><use href="#i-merge"/></svg><span>Mergen</span></button>
+        </div>
+      </div>
+
+      <div class="world" id="world">
+        <div class="lane-heads" id="lane-heads"></div>
+        <svg class="graph" id="graph" role="img" aria-label="Branch-Baum des Projekts"></svg>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+
+      <div class="canvas-hint">Zwei Finger: bewegen · Pinch: zoomen · Karte ziehen: verschieben</div>
+      <div class="concept-note canvas-note">Unabhängiges Konzept, nicht von Anthropic</div>
+
+      <div class="popover" id="fork-pop" hidden>
+        <strong>Neuer Branch</strong>
+        <span class="pop-sub" id="fork-sub"></span>
+        <input id="fork-name" value="Neuer Branch" aria-label="Name des Branches">
+        <div class="pop-actions">
+          <button class="btn btn-secondary" data-close-pop>Abbrechen</button>
+          <button class="btn btn-primary" id="fork-go">Abzweigen</button>
+        </div>
+      </div>
+
+      <section class="merge-card" id="merge" aria-label="Merge-Vorschlag" hidden></section>
+      <div class="toast" id="toast" role="status" hidden></div>
+    </div>
+  </main>
+
+  <div class="grip" id="grip" role="separator" aria-orientation="vertical" title="Breite ziehen"></div>
+
+  <div class="panes" id="panes"></div>
+
+</div>
+<div class="menu" id="menu" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

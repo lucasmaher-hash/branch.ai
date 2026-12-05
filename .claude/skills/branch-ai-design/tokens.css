@@ -1,0 +1,225 @@
+/* Branch AI – Design-Tokens
+   Werte gemessen aus der Claude-Desktop-App 4.4212.0 (gebündeltes CSS, 03.11.2026).
+   Eigene Namen, eigene Ableitungen für Branch-AI-Bausteine. Schriften sind freie Ersatzschriften.
+   Unabhängiges Konzept, nicht von Anthropic. */
+
+:root {
+  /* ---------- Primitive: warme Neutraltöne (Claude-Theme, hell) ---------- */
+  --cream-0: #ffffff;   /* Karten, Popover, Composer */
+  --cream-100: #faf9f5; /* Seite */
+  --cream-200: #f5f4ed; /* Seitenleiste */
+  --cream-300: #f0eee6; /* Hover, Nutzer-Nachricht */
+  --cream-400: #e8e6dc; /* Aktiv, gedrückt */
+  --ink-000: #141413;   /* Text primär */
+  --ink-200: #3d3d3a;   /* Text sekundär */
+  --ink-400: #73726c;   /* Text gedämpft, Platzhalter */
+  --line-base: 31 30 29; /* #1f1e1d als RGB für Alpha-Linien */
+
+  /* ---------- Primitive: Marke + Funktion ---------- */
+  --clay: #d97757;
+  --clay-strong: #c6613f;
+  --blue-100: #cde2fb;
+  --blue-250: #86b6ef;
+  --blue-450: #2a78d6;
+  --blue-600: #184f95;
+  --red-450: #d03b3b;
+  --red-600: #8e2626;
+  --green-450: #009300;
+  --green-600: #006300;
+  --yellow-450: #a66a00;
+  --yellow-600: #734500;
+
+  /* ---------- Primitive: Git-Status (Claude Desktop, hell) ---------- */
+  --git-added: #1e9e3c;
+  --git-removed: #cd2054;
+  --git-modified: #98801f;
+  --git-merged: #8e6bd9;
+  --git-conflicting: #c5621b;
+  --git-draft: #737373;
+  --git-closed: #ff3a30;
+
+  /* ---------- Semantik: Flächen ---------- */
+  --bg-page: var(--cream-100);
+  --bg-sidebar: var(--cream-200);
+  --bg-canvas: var(--cream-100);   /* Baum-Fläche */
+  --bg-surface: var(--cream-0);    /* Karten, Panels, Composer */
+  --bg-popover: var(--cream-0);
+  --bg-hover: var(--cream-300);
+  --bg-active: var(--cream-400);
+  --bg-user-msg: var(--cream-300);
+  --bg-accent: var(--blue-100);
+  --bg-accent-muted: color-mix(in srgb, var(--blue-450) 10%, transparent);
+
+  /* ---------- Semantik: Text ---------- */
+  --text-primary: var(--ink-000);
+  --text-secondary: var(--ink-200);
+  --text-muted: var(--ink-400);
+  --text-disabled: rgb(var(--line-base) / .35);
+  --text-accent: var(--blue-600);
+  --text-danger: var(--red-600);
+  --text-success: var(--green-600);
+  --text-warning: var(--yellow-600);
+  --text-on-fill: #ffffff;
+
+  /* ---------- Semantik: Linien (immer Alpha, nie Volltöne) ---------- */
+  --alpha-1: rgb(var(--line-base) / .05);
+  --alpha-2: rgb(var(--line-base) / .10);
+  --alpha-3: rgb(var(--line-base) / .20);
+  --alpha-4: rgb(var(--line-base) / .35);
+  --border: var(--alpha-2);
+  --border-strong: var(--alpha-3);
+  --border-accent: var(--blue-250);
+
+  /* ---------- Semantik: Füllungen (Buttons) ---------- */
+  --fill-primary: var(--ink-000);
+  --fill-primary-hover: #2c2c2a;
+  --fill-secondary: transparent;
+  --fill-secondary-hover: var(--alpha-1);
+  --fill-accent: var(--blue-450);
+  --fill-brand: var(--clay-strong);   /* nur Senden-Button */
+  --fill-brand-hover: var(--clay);
+  --fill-danger: var(--red-450);
+
+  /* ---------- Branch AI: Zustände im Baum und im Merge ---------- */
+  --branch-main: var(--text-primary);
+  --branch-open: var(--ink-400);
+  --branch-active: var(--blue-450);
+  --branch-merged: var(--git-merged);
+  --branch-stale: var(--git-modified);       /* „veraltet“ */
+  --branch-conflict: var(--git-conflicting);
+  --branch-discarded: var(--git-draft);
+  --diff-new: var(--git-added);
+  --diff-changed: var(--git-modified);
+  --diff-removed: var(--git-removed);
+  --diff-conflict: var(--git-conflicting);
+  --diff-new-bg: color-mix(in srgb, var(--git-added) 10%, transparent);
+  --diff-changed-bg: color-mix(in srgb, var(--git-modified) 10%, transparent);
+  --diff-removed-bg: color-mix(in srgb, var(--git-removed) 10%, transparent);
+  --diff-conflict-bg: color-mix(in srgb, var(--git-conflicting) 12%, transparent);
+  --diff-border-mix: 40%;
+
+  /* ---------- Schrift ---------- */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-voice: "Source Serif 4", "Lora", Georgia, "Times New Roman", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+
+  --size-caption: 11px;   --lh-caption: 17px;
+  --size-footnote: 12px;  --lh-footnote: 15px;
+  --size-code: 12px;      --lh-code: 17px;
+  --size-body: 13px;      --lh-body: 19px;
+  --size-heading: 14px;   --lh-heading: 18px;
+  --size-prose: 14px;     --lh-prose: 20px;
+  --size-title: 20px;     --lh-title: 25px;
+  --size-page-title: 24px; --lh-page-title: 32px;
+  --size-voice: 16px;     --lh-voice: 1.5;   /* Claude-Antworten */
+  --size-voice-small: 14px;
+  --size-voice-title: 28px; --lh-voice-title: 1.3;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 580;
+  --weight-bold: 600;
+
+  /* ---------- Abstände ---------- */
+  --pad-xs: 4px;  --pad-sm: 6px;  --pad-md: 8px;  --pad-lg: 12px;  --pad-xl: 20px;
+  --gap-xs: 6px;  --gap-sm: 8px;  --gap-md: 12px; --gap-lg: 20px;  --gap-xl: 32px;
+
+  /* ---------- Maße ---------- */
+  --h-control: 24px;
+  --h-control-nested: 18px;
+  --h-row: 32px;            /* Listenzeile in der Seitenleiste */
+  --icon: 16px;
+  --sidebar-w: 280px;
+  --sidebar-rail-w: 48px;   /* eingeklappt */
+  --chat-measure: 768px;
+  --chat-gutter: 32px;
+  --chat-item-gap: 16px;
+  --chat-reply-gap: 28px;
+  --pane-min: 360px;
+  --pane-max: 760px;
+  --titlebar-h: 44px;
+  --panel-inset: 8px;
+  --panel-gap: 8px;
+
+  /* ---------- Ecken ---------- */
+  --radius-xs: 4px;     /* Checkbox, Chip-Innen */
+  --radius: 6px;        /* Buttons, Inputs, Zeilen */
+  --radius-panel: 10px; /* Panels, Karten */
+  --radius-composer: 12px;
+  --radius-full: 9999px;
+
+  /* ---------- Schatten ---------- */
+  --shadow-color: rgb(11 11 11 / .08);
+  --shadow-sm: 0 1px 2px 0 rgb(11 11 11 / .06), 0 2px 8px 0 var(--shadow-color);
+  --shadow-md: 0 2px 4px 0 rgb(11 11 11 / .07), 0 6px 16px 0 var(--shadow-color);
+  --shadow-lg: 0 4px 8px 0 rgb(11 11 11 / .08), 0 12px 28px -2px var(--shadow-color);
+  --shadow-popover: 0 8px 24px #0000001f, 0 2px 6px #00000014;
+  --shadow-panel: 0 0 0 1px var(--border), var(--shadow-sm);
+  --focus-ring: inset 0 0 0 1px var(--bg-page), 0 0 0 1px var(--fill-accent), 0 0 6px 1px var(--bg-accent);
+
+  /* ---------- Bewegung ---------- */
+  --dur-fast: 60ms;
+  --dur-snap: 120ms;
+  --dur-base: 200ms;
+  --dur-sheet: 300ms;
+  --dur-slow: 450ms;
+  --ease-out: cubic-bezier(.165, .84, .44, 1);
+  --ease-snap: cubic-bezier(.32, .72, 0, 1);
+  --ease-overshoot: cubic-bezier(.34, 1.3, .64, 1);
+
+  /* ---------- Ebenen ---------- */
+  --z-coachmark: 35;
+  --z-modal: 40;
+  --z-popover: 50;
+  --z-tooltip: 50;
+  --z-toast: 60;
+
+  --opacity-disabled: .4;
+  --opacity-icon-secondary: .4;
+}
+
+/* ---------- Dunkel ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    --cream-0: #30302e;
+    --cream-100: #262624;
+    --cream-200: #1f1e1d;
+    --cream-300: #30302e;
+    --cream-400: #3d3d3a;
+    --ink-000: #faf9f5;
+    --ink-200: #c2c0b6;
+    --ink-400: #9c9a92;
+    --line-base: 222 220 209;
+
+    --blue-100: #1c3f62;
+    --blue-250: #2a5f94;
+    --blue-450: #2c84db;
+    --blue-600: #74abe2;
+    --red-450: #dd5353;
+    --red-600: #ff8a8a;
+    --green-450: #459315;
+    --green-600: #6cc04a;
+    --yellow-450: #b17506;
+    --yellow-600: #e0a73a;
+
+    --git-added: #32d74b;
+    --git-removed: #ff2c56;
+    --git-modified: #ffd014;
+    --git-merged: #b796ff;
+    --git-conflicting: #fa832e;
+    --git-draft: #a6a6a6;
+    --git-closed: #ff6159;
+
+    --bg-page: var(--cream-100);
+    --bg-sidebar: var(--cream-200);
+    --bg-canvas: var(--cream-200);
+    --bg-surface: var(--cream-0);
+    --bg-popover: var(--cream-0);
+    --bg-user-msg: #141413;
+    --fill-primary: var(--ink-000);
+    --fill-primary-hover: #e1e0d9;
+    --fill-secondary-hover: rgb(var(--line-base) / .14);
+    --text-on-fill: #141413;
+    --shadow-color: #0000003d;
+  }
+}

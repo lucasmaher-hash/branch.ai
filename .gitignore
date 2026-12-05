@@ -1,0 +1,13 @@
+# Nur der Design-Draft und die Tokens sind öffentlich (GitHub Pages).
+/*
+!/.gitignore
+!/.nojekyll
+!/design-draft/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/branch-ai-design/
+/.claude/skills/branch-ai-design/*
+!/.claude/skills/branch-ai-design/tokens.css
+.DS_Store
