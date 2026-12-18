@@ -383,3 +383,12 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   0% { box-shadow: 0 0 0 2px var(--fill-accent), 0 0 0 0 color-mix(in srgb, var(--fill-accent) 40%, transparent); }
   100% { box-shadow: 0 0 0 1.5px var(--fill-accent), 0 0 0 16px color-mix(in srgb, var(--fill-accent) 0%, transparent); }
 }
+
+/* Chat wechseln: Chevron am Pane-Titel (Lucas, 18.12.2026) */
+.pane-head .titlebar-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.pane-head .chat-switch { width: 24px; height: 24px; flex: none; color: var(--text-secondary); }
+.pane-head .chat-switch .icon { width: 14px; height: 14px; }
+#menu .menu-item .switch-check { width: 16px; flex: none; display: inline-grid; place-items: center; color: var(--fill-accent); }
+#menu .menu-item .switch-check .icon { width: 14px; height: 14px; }
+#menu .menu-item .switch-name { flex: 1; }
+#menu .menu-item .switch-state { margin-left: var(--gap-md); color: var(--text-muted); font-size: var(--size-footnote); }

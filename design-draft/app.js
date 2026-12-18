@@ -376,7 +376,7 @@ function paneChat(b, i) {
         <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></div></form>`
   return `
     <header class="titlebar pane-head">
-      <div class="titlebar-title"><span class="title">${esc(b.name)}</span></div>
+      <div class="titlebar-title"><span class="title">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
       <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
         <button class="icon-btn" data-menu="${i}" title="Mehr">${icon('more')}</button>
         ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}
@@ -468,7 +468,7 @@ function toast(text, action) {
 }
 // items: [Beschriftung, Funktion, gefährlich?] oder '-' für einen Trenner
 let menuAnchor = null
-function openMenu(anchor, items) {
+function openMenu(anchor, items, align = 'right') {
   const m = $('#menu')
   m.setAttribute('role', 'menu')
   m.innerHTML = items.map((it, k) => it === '-' ? '<div class="menu-sep" role="separator"></div>'
@@ -478,7 +478,7 @@ function openMenu(anchor, items) {
   const r = anchor.getBoundingClientRect()
   const below = r.bottom + 4 + m.offsetHeight <= innerHeight - 8
   m.style.top = (below ? r.bottom + 4 : r.top - 4 - m.offsetHeight) + 'px'
-  m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px'
+  m.style.left = Math.max(8, Math.min(align === 'left' ? r.left : r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px'
   m.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { closeMenu(); items[k][1]() } }
   m.querySelector('.menu-item')?.focus()
 }
@@ -778,6 +778,15 @@ $('#panes').addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
+  else if (t.dataset.switch != null) {
+    // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
+    if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
+    const i = +t.dataset.switch, cur = panes[i].id
+    const label = (o) => `<span class="switch-check">${o.id === cur ? icon('check') : ''}</span><span class="switch-name">${esc(o.name)}</span>${o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`
+    const list = [byId('main'), ...branches.filter((o) => o.id !== 'main' && hasCard(o)), ...branches.filter((o) => !hasCard(o))]
+    openMenu(t, list.map((o) => [label(o), () => { focus = i; openBranch(o.id) }]), 'left')
+    $('#menu').querySelectorAll('.menu-item')[list.findIndex((o) => o.id === cur)]?.focus() // Fokus auf dem offenen Chat
+  }
   else if (t.dataset.menu != null) {
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
     const i = +t.dataset.menu, b = byId(panes[i].id)
@@ -908,7 +917,7 @@ $('#open-state').addEventListener('click', () => {
 })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
-  if (!e.target.closest('#menu, [data-menu]')) closeMenu()
+  if (!e.target.closest('#menu, [data-menu], [data-switch]')) closeMenu()
   if (!e.target.closest('#fork-pop, #btn-fork')) closeFork()
 })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
