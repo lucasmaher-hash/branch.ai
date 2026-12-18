@@ -429,7 +429,7 @@ function updateToolbar() {
   const f = focusedBranch()
   if (f) lastChatId = f.id
   const stateOpen = panes.some((p) => p.type === 'state') && !$('#window').classList.contains('right-closed')
-  $('#open-state').classList.toggle('is-on', stateOpen); $('#open-state').setAttribute('aria-pressed', stateOpen)
+  $('#open-state').classList.toggle('is-active', stateOpen); $('#open-state').setAttribute('aria-pressed', stateOpen)
 }
 const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
 const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - 6 - 360) / 360))

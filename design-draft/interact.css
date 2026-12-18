@@ -463,3 +463,15 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .set-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--size-footnote); line-height: var(--lh-footnote); max-width: 34ch; }
 .set-row .segmented { margin-top: 0; align-self: center; flex: none; }
 .danger-text { color: var(--text-danger); flex: none; }
+
+/* state.md als Zeile in der linken Leiste (Lucas, 18.12.2026) */
+.sidebar .sb-scroll { flex: 1; overflow: auto; padding: var(--pad-xs) var(--pad-md) var(--pad-lg); }
+.sb-state {
+  width: 100%; height: var(--h-row);
+  display: flex; align-items: center; gap: var(--gap-sm);
+  padding: 0 var(--pad-md); border-radius: var(--radius);
+  color: var(--text-secondary); text-align: left;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.sb-state:hover { background: var(--bg-hover); color: var(--text-primary); }
+.sb-state.is-active { background: var(--bg-active); color: var(--text-primary); font-weight: var(--weight-medium); }
