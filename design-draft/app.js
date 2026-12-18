@@ -808,12 +808,6 @@ $('#panes').addEventListener('click', (e) => {
   }
   else if (t.dataset.full != null) toggleFull()
 })
-function discard(b) {
-  const prev = { state: b.state }
-  if (!$('#merge').hidden && draft?.b === b) closeMerge()
-  b.state = 'discarded'; render()
-  toast(`${b.name} verworfen`, ['Rückgängig', () => { Object.assign(b, prev); render() }])
-}
 // Umbenennen direkt im Pane-Kopf: Enter übernimmt, Esc bricht ab
 function startRename(i) {
   const b = byId(panes[i]?.id); const span = $(`[data-pane="${i}"] .pane-head .title`); if (!b || !span) return
