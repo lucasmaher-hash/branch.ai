@@ -499,15 +499,34 @@ function confirmDialog({ title, text, ok }) {
 
 // ---------- Canvas: verschieben, zoomen, Spuren ziehen ----------
 const canvas = $('#canvas'), world = $('#world')
+// Punktraster als SVG-Muster: bleibt bei jedem Zoom scharf (kein gekachelter CSS-Verlauf mit krummen Kachelgrößen).
+// Punkte immer 1 px groß; wird das Raster zu dicht, verdoppelt sich der Abstand.
+const dots = $('#dots'), dot = dots.firstElementChild
+function drawGrid(x, y, z) {
+  let s = 24 * z; while (s < 12) s *= 2
+  const off = 12 * z - s / 2 // Punkte bleiben auf denselben Weltkoordinaten wie vorher
+  dots.setAttribute('width', s); dots.setAttribute('height', s)
+  dots.setAttribute('x', x + off); dots.setAttribute('y', y + off)
+  dot.setAttribute('cx', s / 2); dot.setAttribute('cy', s / 2)
+}
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
-  canvas.style.backgroundSize = `${24 * view.z}px ${24 * view.z}px`
-  canvas.style.backgroundPosition = `${view.x}px ${view.y}px`
+  drawGrid(view.x, view.y, view.z)
 }
-let animTimer
+let animTimer, gridRaf
 function animateView() {
-  world.classList.add('is-animating'); canvas.classList.add('is-animating')
-  clearTimeout(animTimer); animTimer = setTimeout(() => { world.classList.remove('is-animating'); canvas.classList.remove('is-animating') }, 320)
+  world.classList.add('is-animating')
+  clearTimeout(animTimer); animTimer = setTimeout(() => world.classList.remove('is-animating'), 320)
+  // Während der CSS-Fahrt des Baums das Raster jedes Bild mitziehen, damit beide synchron bleiben
+  cancelAnimationFrame(gridRaf)
+  const until = performance.now() + 340
+  const follow = () => {
+    const m = new DOMMatrix(getComputedStyle(world).transform)
+    drawGrid(m.e, m.f, m.a)
+    if (performance.now() < until) gridRaf = requestAnimationFrame(follow)
+    else drawGrid(view.x, view.y, view.z)
+  }
+  gridRaf = requestAnimationFrame(follow)
 }
 function zoomAt(cx, cy, factor) {
   autoFit = false
