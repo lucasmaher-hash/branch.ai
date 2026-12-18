@@ -435,3 +435,31 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .foot-effort { color: var(--text-muted); }
 .foot-meter { width: 28px; height: 10px; border-radius: var(--radius-full); background: var(--alpha-1); padding: 2px; display: inline-flex; }
 .foot-meter span { flex: 1; border-radius: var(--radius-full); background: var(--yellow-450); }
+
+/* Einstellungen: Seite über der App, Aufbau wie der Finder (Lucas, 18.12.2026) */
+.settings {
+  width: 720px; height: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  display: grid; grid-template-columns: 180px 1fr;
+  border-radius: 12px; overflow: hidden;
+  background: var(--bg-page);
+  box-shadow: 0 0 0 1px var(--border), 0 24px 64px #00000038, 0 4px 12px #0000001f;
+  animation: sheet-in var(--dur-base) var(--ease-out);
+}
+.settings-side { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: var(--pad-lg) var(--pad-md); }
+.settings-side .place .icon { color: var(--text-secondary); }
+.settings-main { display: flex; flex-direction: column; min-width: 0; }
+.settings-bar {
+  height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--pad-sm) 0 var(--pad-xl); border-bottom: 1px solid var(--border);
+  font-size: var(--size-heading); font-weight: var(--weight-semibold);
+}
+.settings-body { flex: 1; overflow-y: auto; padding: var(--gap-sm) var(--pad-xl); }
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-lg);
+  padding: var(--pad-lg) 0; border-bottom: 1px solid var(--border);
+}
+.set-row:last-child { border-bottom: 0; }
+.set-title { font-weight: var(--weight-medium); color: var(--text-primary); }
+.set-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--size-footnote); line-height: var(--lh-footnote); max-width: 34ch; }
+.set-row .segmented { margin-top: 0; align-self: center; flex: none; }
+.danger-text { color: var(--text-danger); flex: none; }

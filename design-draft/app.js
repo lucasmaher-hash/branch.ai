@@ -926,17 +926,60 @@ const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPane
 const toggleRight = () => { $('#window').classList.toggle('right-closed'); updateToolbar() }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
 // Hell / Dunkel: Icon zeigt, wohin der Klick schaltet; Wahl bleibt gespeichert
+// Erscheinungsbild: hell, dunkel oder wie das System. 'system' folgt prefers-color-scheme auch später noch.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)')
+let modePref = 'light'
 function setMode(mode) {
-  document.documentElement.dataset.mode = mode
-  const btn = $('#toggle-mode'), dark = mode === 'dark'
-  btn.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon')
-  btn.removeAttribute('title'); btn.dataset.title = dark ? 'Helles Erscheinungsbild' : 'Dunkles Erscheinungsbild'; btn.setAttribute('aria-label', btn.dataset.title)
+  modePref = mode
+  document.documentElement.dataset.mode = mode === 'system' ? (darkQuery.matches ? 'dark' : 'light') : mode
   try { localStorage.setItem('branch-ai-mode', mode) } catch {}
 }
-$('#toggle-mode').onclick = () => { setMode(document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark'); hideTip() }
+darkQuery.addEventListener('change', () => modePref === 'system' && setMode('system'))
+
+// Einstellungen: Seite über der App, links Bereiche, rechts Optionen. Nur Erscheinungsbild und Demo wirken, der Rest ist Attrappe.
+let settingsTab = 'general'
+const SETTINGS = {
+  general: ['Allgemein', 'settings'],
+  model: ['Modell', 'monitor'],
+  data: ['Daten', 'folder'],
+}
+const seg = (key, cur, opts) => `<div class="segmented" role="radiogroup" data-set="${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-val="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`
+const row = (title, sub, control) => `<div class="set-row"><div class="set-text"><div class="set-title">${title}</div>${sub ? `<div class="set-sub">${sub}</div>` : ''}</div>${control}</div>`
+function renderSettings() {
+  $('#settings-nav').innerHTML = Object.entries(SETTINGS).map(([k, [n, i]]) => `<button class="place${k === settingsTab ? ' is-active' : ''}" data-set-tab="${k}">${icon(i)}<span>${n}</span></button>`).join('')
+  $('#settings-heading').textContent = SETTINGS[settingsTab][0]
+  $('#settings-body').innerHTML = {
+    general: row('Erscheinungsbild', 'System folgt der Einstellung von macOS.', seg('mode', modePref, [['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']]))
+      + row('Sprache', null, seg('lang', 'de', [['de', 'Deutsch'], ['en', 'English']])),
+    model: row('Standardmodell', 'Gilt für neue Chats.', seg('model', 'opus', [['opus', 'Opus 5.5'], ['sonnet', 'Sonnet 5.5'], ['haiku', 'Haiku 5.5']]))
+      + row('Aufwand', 'Mehr Aufwand denkt länger nach.', seg('effort', 'high', [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch']])),
+    data: row('Demo zurücksetzen', 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', '<button class="btn btn-secondary danger-text" type="button" data-set-reset>Zurücksetzen …</button>'),
+  }[settingsTab]
+}
+function openSettings() { closeOverlays(); hideTip(); $('#settings').hidden = false; renderSettings(); $('#settings-nav .is-active')?.focus() }
+const closeSettings = () => { $('#settings').hidden = true; $('#open-settings').focus() }
+$('#open-settings').onclick = openSettings
+$('#settings-close').onclick = closeSettings
+$('#settings').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) return closeSettings() // Klick neben die Seite schließt
+  const tab = e.target.closest('[data-set-tab]'); if (tab) { settingsTab = tab.dataset.setTab; renderSettings(); $('#settings-nav .is-active')?.focus(); return }
+  const opt = e.target.closest('[data-val]')
+  if (opt) {
+    const key = opt.closest('[data-set]').dataset.set
+    if (key === 'mode') setMode(opt.dataset.val)
+    else { opt.parentElement.querySelectorAll('[data-val]').forEach((b) => b.setAttribute('aria-checked', b === opt)); return toast('Im Entwurf nur Attrappe') }
+    return renderSettings()
+  }
+  if (e.target.closest('[data-set-reset]')) {
+    $('#settings').hidden = true
+    confirmDialog({ title: 'Demo zurücksetzen?', text: 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', ok: 'Zurücksetzen' }).then((ok) => ok && resetDemo())
+  }
+})
 document.addEventListener('keydown', (e) => {
   if (!$('#dialog').hidden) return
   if (!$('#finder').hidden) return finderKey(e)
+  if (!$('#settings').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeSettings() } return }
+  if (e.metaKey && e.key === ',') { e.preventDefault(); return openSettings() }
   if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return }
   if (e.metaKey && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleRight() : toggleLeft() }
   else if (e.metaKey && e.code === 'KeyO') { e.preventDefault(); openFinder() }
