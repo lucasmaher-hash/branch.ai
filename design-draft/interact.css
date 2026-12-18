@@ -24,7 +24,6 @@
 .graph { position: absolute; left: 0; top: 48px; }
 .graph .hit { fill: transparent; }
 .lane.is-focus .spine, .lane.is-focus .edge { stroke-width: 2; }
-.lane [data-tip] { cursor: help; }
 
 .canvas-hint {
   position: absolute; left: var(--pad-lg); bottom: var(--pad-md); z-index: 1;
@@ -33,7 +32,7 @@
 
 /* Popover „Abzweigen“ */
 .popover {
-  position: absolute; top: 44px; right: var(--pad-lg); z-index: 6; width: 280px;
+  position: absolute; top: 44px; right: var(--pad-lg); z-index: 6; width: min(280px, calc(100% - 16px));
   display: flex; flex-direction: column; gap: var(--gap-sm);
   padding: var(--pad-lg);
   border-radius: var(--radius-panel);
@@ -53,11 +52,12 @@
 
 /* Toast */
 .toast {
-  position: absolute; left: 50%; bottom: var(--gap-lg); z-index: var(--z-toast); transform: translateX(-50%);
+  position: fixed; left: 50%; bottom: 20px; z-index: var(--z-toast); transform: translateX(-50%);
+  width: max-content; max-width: min(560px, calc(100vw - 32px));
   padding: var(--pad-sm) var(--pad-lg);
-  border-radius: var(--radius-full);
+  border-radius: 16px;
   background: var(--ink-000); color: var(--cream-100);
-  font-size: var(--size-footnote); white-space: nowrap;
+  font-size: var(--size-footnote); line-height: var(--lh-footnote);
   box-shadow: var(--shadow-popover);
   animation: toast-in var(--dur-base) var(--ease-out);
 }
@@ -95,7 +95,8 @@
   margin: 0 var(--pad-lg) var(--pad-lg); padding: var(--pad-md) var(--pad-lg);
   border-radius: var(--radius-composer);
   background: var(--alpha-1); color: var(--text-muted);
-  font-size: var(--size-footnote); text-align: center;
+  font-size: var(--size-footnote);
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--gap-sm) var(--gap-md);
 }
 
 /* Projekt-Stand */
@@ -104,7 +105,8 @@
   padding: var(--pad-sm) var(--pad-md); border-radius: var(--radius);
   font-size: var(--size-prose); line-height: var(--lh-prose);
 }
-.state-row + .state-row { box-shadow: 0 -1px 0 var(--border); }
+.state-row { position: relative; }
+.state-row + .state-row::before { content: ""; position: absolute; inset: 0 var(--pad-md) auto; height: 1px; background: var(--border); }
 .state-row .diff-src { flex: none; }
 .state-row.is-fresh { background: var(--diff-new-bg); animation: fresh 2.4s var(--ease-out) forwards; }
 @keyframes fresh { 80% { background: var(--diff-new-bg); } to { background: transparent; } }
@@ -121,14 +123,6 @@
 .stage { container-type: inline-size; }
 @container (max-width: 680px) {
   .canvas-hint { display: none; }
-  .diff { grid-template-columns: 1fr 52px; }
-  .diff .diff-kind { grid-column: 1; }
-  .diff .diff-text { grid-column: 1; white-space: normal; }
-  .diff .diff-src { display: none; }
-  .diff .diff-actions { grid-column: 2; grid-row: 1 / span 2; }
-  .conflict-head { flex-direction: column; align-items: flex-start; gap: var(--gap-xs); }
-  .conflict-cols { grid-template-columns: 1fr; }
-  .mc-title span, .mc-note { display: none; }
 }
 
 /* Waagerechter Baum: Namen links in einer Spalte, Zeit läuft nach rechts */
@@ -226,7 +220,7 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ui-tip .kbd { color: inherit; opacity: .6; }
 
 /* Menü: Trenner, Tastatur, gedrückter Auslöser */
-.menu { width: auto; min-width: 200px; animation: pop-in var(--dur-snap) var(--ease-out); }
+.menu { width: auto; min-width: 200px; max-width: 320px; max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; animation: pop-in var(--dur-snap) var(--ease-out); }
 .menu-item { display: flex; align-items: center; color: var(--text-primary); white-space: nowrap; }
 .menu-item:focus-visible { outline: none; box-shadow: none; background: var(--bg-hover); }
 .menu-sep { height: 1px; margin: 4px var(--pad-sm); background: var(--border); }
@@ -286,7 +280,7 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .empty-project strong { font: var(--weight-regular) var(--size-voice-title)/var(--lh-voice-title) var(--font-voice); }
 
 /* Schmale Scrollbalken wie in der Desktop-App */
-.messages, .side-state, .mc-body, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
+.messages, .side-state, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
 
 /* Karten und Labels liegen über der SVG-Ebene, sonst fängt das SVG jeden Klick ab (18.12.2026) */
 .world .lane-heads { z-index: 1; }
@@ -312,7 +306,7 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
    rendern und dann hochskalieren. Ohne bleibt alles Vektor und wird in jeder Zoomstufe neu gezeichnet. */
 .world { will-change: auto; }
 /* Alle Branch-Linien gleich in Farbe und Form, nur der ausgewählte etwas dunkler (Lucas, 18.12.2026) */
-.lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge, .lane:not(.main).is-focus .arrow { stroke: var(--text-secondary); stroke-width: 1.5; }
+.lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge { stroke: var(--text-secondary); stroke-width: 1.5; }
 .lane:not(.main).is-focus .node { stroke: var(--text-secondary); }
 /* Texte im Baum (Labels wie „Layout · gemergt“) erscheinen nur beim Hovern (Lucas, 18.12.2026) */
 .world .lane-head.bmini { opacity: 0; transition: opacity var(--dur-base) ease; }
@@ -336,7 +330,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .card-port {
   width: 28px; height: 28px; border-radius: 50%; padding: 0;
   display: grid; place-items: center;
-  background: var(--fill-accent); color: var(--text-on-fill);
+  background: var(--fill-accent); color: #fff;
   border: 0; box-shadow: var(--shadow-sm); cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out);
 }
@@ -347,7 +341,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .canvas { box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0); transition: box-shadow var(--dur-base) ease; }
 .canvas.is-picking { box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, .28); }
 #graph { transition: opacity var(--dur-base) ease; }
-.canvas.is-picking #graph, .canvas.is-picking .bmini { opacity: .25; }
+.canvas.is-picking #graph { opacity: .25; }
+.canvas.is-picking .world .lane-head.bmini { opacity: 0; }
 .world .lane-head.bcard.is-target { cursor: pointer; }
 .world .lane-head.bcard.is-target:hover { box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md); }
 .world .lane-head.bcard.is-source { box-shadow: 0 0 0 1.5px var(--fill-accent), var(--shadow-md); }
@@ -380,9 +375,9 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .pane-head .titlebar-title { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .pane-head .chat-switch { width: 24px; height: 24px; flex: none; color: var(--text-secondary); }
 .pane-head .chat-switch .icon { width: 14px; height: 14px; }
-#menu .menu-item .switch-check { width: 16px; flex: none; display: inline-grid; place-items: center; color: var(--fill-accent); }
+#menu .menu-item .switch-check { width: 16px; flex: none; margin-right: var(--gap-xs); display: inline-grid; place-items: center; color: var(--fill-accent); }
 #menu .menu-item .switch-check .icon { width: 14px; height: 14px; }
-#menu .menu-item .switch-name { flex: 1; }
+#menu .menu-item .switch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #menu .menu-item .switch-state { margin-left: var(--gap-md); color: var(--text-muted); font-size: var(--size-footnote); }
 
 /* Eingabefeld als einzeilige Leiste: Plus links, Text, rechts Sprachmodus, Diktieren, Senden (Lucas, 18.12.2026) */
@@ -430,7 +425,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .foot-model { margin-left: auto; gap: var(--gap-sm); }
 .foot-effort { color: var(--text-muted); }
 .foot-meter { width: 28px; height: 10px; border-radius: var(--radius-full); background: var(--alpha-1); padding: 2px; display: inline-flex; }
-.foot-meter span { flex: 1; border-radius: var(--radius-full); background: var(--yellow-450); }
+.foot-meter span { flex: none; border-radius: var(--radius-full); background: var(--yellow-450); }
 
 /* Einstellungen: Seite über der App, Aufbau wie der Finder (Lucas, 18.12.2026) */
 .settings {
@@ -473,7 +468,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .sb-state.is-active { background: var(--bg-active); color: var(--text-primary); font-weight: var(--weight-medium); }
 
 /* Projekt-Stand in der linken Leiste: Text oben, Quelle klein darunter */
-.side-state { padding: var(--gap-xs) 0 var(--pad-lg); }
+.side-state { padding: var(--gap-md) 0 var(--pad-lg); }
+.side-empty { padding: 0 var(--pad-md); color: var(--text-muted); font-size: var(--size-footnote); line-height: var(--lh-footnote); }
 .side-state section + section { margin-top: var(--gap-lg); }
 .side-state h3 { padding: 0 var(--pad-md); margin-bottom: var(--gap-xs); font-size: var(--size-footnote); font-weight: var(--weight-medium); color: var(--text-muted); }
 .side-state .state-row {
@@ -495,8 +491,6 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 /* Chat im Vollbild: Baum und Ziehgriff ausgeblendet, Text mittig in Lesebreite (Lucas, 18.12.2026) */
 .window.chat-full { grid-template-columns: var(--left-w) 0px 0px minmax(0, 1fr); }
 .window.chat-full .stage, .window.chat-full .grip { visibility: hidden; }
-/* Hinweise bleiben im Vollbild sichtbar, über dem Eingabefeld */
-.window.chat-full .toast { visibility: visible; position: fixed; bottom: 120px; }
 .window.chat-full .pane .messages { padding-inline: max(var(--pad-xl), calc((100% - 760px) / 2)); }
 .window.chat-full .pane .composer, .window.chat-full .pane .composer-foot { width: min(760px, calc(100% - 2 * var(--pad-lg))); margin-inline: auto; }
 
@@ -523,7 +517,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .drop-zone.is-on { opacity: 1; }
 .drop-zone span {
   padding: var(--pad-sm) var(--pad-lg); border-radius: var(--radius-full);
-  background: var(--fill-accent); color: var(--text-on-fill);
+  background: var(--fill-accent); color: #fff;
   font-size: var(--size-body); font-weight: var(--weight-medium); white-space: nowrap;
 }
 .drag-chip {
@@ -533,3 +527,18 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
   font-size: var(--size-body); white-space: nowrap;
 }
+
+/* ---------- Feinschliff (18.12.2026) ---------- */
+/* Lange Namen und Nachrichten sprengen weder Karte noch Leiste */
+.bcard-task, .bcard li { overflow-wrap: anywhere; }
+.bcard-task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.world .bcard .bcard-task { padding-block: var(--pad-md) 0; margin-bottom: var(--pad-md); }
+.world .bcard .bcard-task:has(+ ul) { padding-bottom: 0; margin-bottom: 2px; }
+.empty-pane h3, .empty-project strong { overflow-wrap: anywhere; max-width: 100%; }
+.drag-chip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* Gesperrt sieht überall gleich aus */
+.btn[disabled], .segmented button[disabled] { opacity: var(--opacity-disabled); cursor: default; }
+.btn-secondary[disabled]:hover { background: none; }
+.segmented button[disabled]:hover { color: var(--text-secondary); }
+/* Sehr schmale Panes (drei Chats nebeneinander): Claudes Stimme eine Stufe kleiner */
+@container pane (max-width: 360px) { .msg.claude { font-size: var(--size-voice-small); } .messages { padding-inline: var(--pad-lg); } }

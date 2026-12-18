@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>if (screen.width < 1024) document.querySelector('meta[name="viewport"]').content = 'width=1024' // Handy: ganze Desktop-Ansicht verkleinert statt abgeschnitten</script>
 <title>Branch AI · Design-Draft</title>
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218820000">
-<link rel="stylesheet" href="base.css?v=20261218820000">
-<link rel="stylesheet" href="shell.css?v=20261218820000">
-<link rel="stylesheet" href="tree.css?v=20261218820000">
-<link rel="stylesheet" href="chat.css?v=20261218820000">
-<link rel="stylesheet" href="merge.css?v=20261218820000">
-<link rel="stylesheet" href="interact.css?v=20261218820000">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218840300">
+<link rel="stylesheet" href="base.css?v=20261218840300">
+<link rel="stylesheet" href="shell.css?v=20261218840300">
+<link rel="stylesheet" href="tree.css?v=20261218840300">
+<link rel="stylesheet" href="chat.css?v=20261218840300">
+<link rel="stylesheet" href="merge.css?v=20261218840300">
+<link rel="stylesheet" href="interact.css?v=20261218840300">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -43,6 +44,8 @@
     <symbol id="i-settings" viewBox="0 0 16 16"><path d="M6.9 1.75h2.2l.35 1.6 1.2.5 1.38-.88 1.55 1.55-.88 1.38.5 1.2 1.6.35v2.2l-1.6.35-.5 1.2.88 1.38-1.55 1.55-1.38-.88-1.2.5-.35 1.6H6.9l-.35-1.6-1.2-.5-1.38.88-1.55-1.55.88-1.38-.5-1.2-1.6-.35V6.9l1.6-.35.5-1.2-.88-1.38 1.55-1.55 1.38.88 1.2-.5z"/><circle cx="8" cy="8" r="2"/></symbol>
     <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".75"/><circle cx="8" cy="8" r=".75"/><circle cx="12.5" cy="8" r=".75"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 16 16"><path d="M8 13V3M3.75 7.25 8 3l4.25 4.25"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 16 16"><path d="M8 3v10M3.75 8.75 8 13l4.25-4.25"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.65M2.75 2.5v2.75H5.5"/></symbol>
     <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3 3 7-7"/></symbol>
     <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
     <symbol id="i-zoom-in" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3M5 7h4M7 5v4"/></symbol>
@@ -83,14 +86,13 @@
       <div class="world" id="world">
         <div class="lane-heads" id="lane-heads"></div>
         <svg class="graph" id="graph" role="img" aria-label="Branch-Baum des Projekts"></svg>
-        <div class="tip" id="tip" hidden></div>
       </div>
 
 
       <div class="popover" id="fork-pop" hidden>
         <strong>Neuer Branch</strong>
         <span class="pop-sub" id="fork-sub"></span>
-        <input id="fork-name" value="Neuer Branch" aria-label="Name des Branches">
+        <input id="fork-name" value="Neuer Branch" maxlength="60" aria-label="Name des Branches">
         <div class="pop-actions">
           <button class="btn btn-secondary" data-close-pop>Abbrechen</button>
           <button class="btn btn-primary" id="fork-go">Abzweigen</button>
@@ -104,8 +106,6 @@
         <button class="btn btn-primary" id="start-chat">Ersten Chat starten</button>
       </div>
 
-      <section class="merge-card" id="merge" aria-label="Merge-Vorschlag" hidden></section>
-      <div class="toast" id="toast" role="status" hidden></div>
     </div>
   </main>
 
@@ -115,9 +115,11 @@
 
 </div>
 <div class="menu" id="menu" hidden></div>
+<div class="tip" id="tip" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <div class="scrim" id="finder" hidden>
-  <div class="finder" role="dialog" aria-modal="true" aria-label="Projekt öffnen">
+  <div class="finder" tabindex="-1" role="dialog" aria-modal="true" aria-label="Projekt öffnen">
     <aside class="finder-side">
       <div class="finder-head label">Favoriten</div>
       <div id="finder-places"></div>
@@ -149,6 +151,18 @@
     </div>
   </div>
 </div>
+<div class="scrim" id="merge" hidden>
+  <div class="dialog merge-dialog" role="dialog" aria-modal="true" aria-labelledby="merge-title">
+    <header class="merge-head"><strong id="merge-title"></strong><button class="icon-btn" id="merge-close" aria-label="Schließen" data-title="Schließen (Esc)"><svg class="icon"><use href="#i-x"/></svg></button></header>
+    <div class="segmented" id="merge-detail" role="radiogroup" aria-label="Wie ausführlich mergen?">
+      <button role="radio" data-detail="short">Kurz</button>
+      <button role="radio" data-detail="normal">Normal</button>
+      <button role="radio" data-detail="full">Ausführlich</button>
+    </div>
+    <p id="merge-hint" aria-live="polite"></p>
+    <div class="pop-actions"><button class="btn btn-primary" id="merge-go">Mergen</button></div>
+  </div>
+</div>
 <div class="scrim" id="dialog" hidden>
   <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-text">
     <strong id="dlg-title"></strong>
@@ -159,6 +173,7 @@
     </div>
   </div>
 </div>
-<script src="app.js?v=20261218820000"></script>
+<script src="data.js?v=20261218840300"></script>
+<script src="app.js?v=20261218840300"></script>
 </body>
 </html>

@@ -37,8 +37,8 @@ h1, h2, h3, p { margin: 0; }
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(var(--pane-min), 1fr) 6px var(--chat-w);
   height: 100vh;
-  min-width: 1024px;
-  min-height: 680px;
+  min-width: 720px;
+  min-height: 480px;
   transition: grid-template-columns var(--dur-sheet) var(--ease-snap);
 }
 .window.sidebar-closed { grid-template-columns: var(--sidebar-rail-w) minmax(var(--pane-min), 1fr) 6px var(--chat-w); }
@@ -49,8 +49,9 @@ h1, h2, h3, p { margin: 0; }
 .canvas { position: relative; flex: 1; overflow: auto; }
 .pane { display: flex; flex-direction: column; background: var(--bg-page); }
 
-.grip { position: relative; cursor: col-resize; background: var(--bg-page); }
-.grip::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--border); }
+/* Linie am rechten Rand: schließt ohne Lücke an die Linie unter dem Chat-Kopf an */
+.grip { position: relative; cursor: col-resize; background: var(--bg-canvas); }
+.grip::before { content: ""; position: absolute; inset: 0 0 0 auto; width: 1px; background: var(--border); }
 .grip:hover::before { width: 2px; background: var(--fill-accent); transition: background var(--dur-fast) var(--ease-out); }
 
 /* ---------- Titelleisten ---------- */

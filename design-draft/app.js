@@ -1,170 +1,26 @@
-// Branch AI · interaktiver Design-Draft. Alles ist Attrappe: keine KI, kein Speichern.
+// Branch AI · interaktiver Design-Draft. Keine KI: Antworten kommen aus data.js, gespeichert wird nur in diesem Browser.
 const $ = (s, el = document) => el.querySelector(s)
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const icon = (id) => `<svg class="icon"><use href="#i-${id}"/></svg>`
 
 // ---------- Daten ----------
 // Waagerecht: Zeit läuft nach rechts (t), jeder Branch ist eine Zeile (pos = senkrechte Lage)
 const LANE = 120, STEP = 120, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
 const t = (r) => T0 + r * STEP
+const clip = (text, n) => { const s = text.replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + ' …' } // kürzt an der Wortgrenze
+const plain = (html) => Object.assign(document.createElement('div'), { innerHTML: html }).textContent
+const entries = (n) => `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}`
 
-// state: main · open · conflict · merged · discarded
-let branches = [
-  { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 4, pos: 280, task: 'Seitenstruktur abstimmen', notes: ['Zielgruppe und Ton stehen', 'Farbschema ist gemergt'] },
-  { id: 'farbschema', name: 'Farbschema', parent: 'main', fork: 2, from: 3, to: 5, state: 'merged', mergeRow: 6, pos: 200 },
-  { id: 'texte', name: 'Texte', parent: 'main', fork: 3, from: 4, to: 7, state: 'open', pos: 400, task: 'Headline und Footer', notes: ['Headline: „Guter Kaffee, ohne Eile.“', 'Offen: Öffnungszeiten'] },
-  { id: 'slogan', name: 'Slogan-Ideen', parent: 'texte', fork: 5, from: 6, to: 7, state: 'discarded', pos: 520 },
-  { id: 'preise', name: 'Preise', parent: 'main', fork: 6, from: 7, to: 8, state: 'conflict', pos: 160, task: 'Preisliste erstellen', notes: ['14 Getränke, 6 Kuchen', 'Cappuccino 3,50 € statt 3,20 €?'] },
-]
+// state: main · open · conflict · merged · discarded. Beispieldaten und Textbausteine stehen in data.js
+let branches, messages, stateEntries, proposals, drafts
 const byId = (id) => branches.find((b) => b.id === id)
 
-const U = (t) => ({ r: 'user', t: esc(t) })
-const C = (t, chips) => ({ r: 'claude', t, chips })
-let messages = {
-  main: [
-    U('Wir bauen eine Landingpage für ein kleines Café in Haidhausen. Wer ist die Zielgruppe?'),
-    C('<p>Mein Vorschlag: Leute zwischen 25 und 40 aus dem Viertel, die bewusst eine Pause machen. Ton: warm, ruhig, ohne Kitsch.</p>', [['new', 'Entscheidung · Zielgruppe']]),
-    U('Passt. Öffnungszeiten erst mal Mo–Fr 8–18 Uhr.'),
-    C('<p>Notiert. Für Farben und Texte lohnt sich je ein eigener Branch, dann bleibt Main übersichtlich.</p>', [['new', 'Daten · Öffnungszeiten']]),
-  ],
-  farbschema: [
-    U('Drei Farbschemata, warm und hell.'),
-    C('<ol><li>Hafer &amp; Espresso</li><li>Salbei &amp; Sand</li><li>Terrakotta &amp; Creme</li></ol><p>Für die Zielgruppe passt Hafer &amp; Espresso am besten.</p>'),
-    U('Nimm Hafer & Espresso.'),
-    C('<p>Erledigt. Das Farbschema ist in Main gemergt.</p>', [['merged', 'Gemergt · Farbschema']]),
-  ],
-  texte: [
-    U('Schreib mir drei Varianten für die Headline. Ton: warm, nicht kitschig.'),
-    C('<p>Hier sind drei Varianten, alle kurz genug für die mobile Ansicht:</p><ol><li>„Guter Kaffee, ohne Eile.“</li><li>„Dein Platz an der Ecke.“</li><li>„Frisch geröstet. Gern gesehen.“</li></ol><p>Variante 1 passt am besten zur Zielgruppe aus Main: Sie spricht Leute an, die bewusst eine Pause machen.</p>'),
-    U('Nimm Variante 1. Und für den Footer: Öffnungszeiten Mo–Sa 7–18 Uhr.'),
-    C('<p>Notiert. Beides geht beim nächsten Merge in den Projekt-Stand.</p>', [['new', 'Entscheidung · Headline'], ['changed', 'Daten · Öffnungszeiten']]),
-  ],
-  slogan: [
-    U('Noch zehn Slogan-Ideen, gern frecher.'),
-    C('<ol><li>„Wach werden ist Teamsport.“</li><li>„Hier wird nicht gehetzt.“</li><li>„Koffein mit Aussicht.“</li></ol><p>… und sieben weitere.</p>'),
-    U('Zu frech für die Zielgruppe. Verwerfen.'),
-  ],
-  preise: [
-    U('Mach eine Preisliste für 14 Getränke und 6 Kuchen.'),
-    C('<p>Entwurf steht. Cappuccino habe ich mit 3,50 € angesetzt, das liegt im Schnitt für Haidhausen.</p>', [['new', 'Daten · Preisliste']]),
-    U('In Main steht 3,20 € für Cappuccino, oder?'),
-    C('<p>Ja, Main sagt 3,20 €. Beim Merge zeige ich das als Konflikt, und du entscheidest.</p>', [['conflict', 'Konflikt · Cappuccino']]),
-  ],
-}
-
-let stateEntries = [
-  ['Entscheidung', 'Zielgruppe: 25–40, aus dem Viertel', 'Main · Runde 1'],
-  ['Entscheidung', 'Ton: warm, ruhig, ohne Kitsch', 'Main · Runde 1'],
-  ['Entscheidung', 'Seitenaufbau: Hero, Karte, Über uns, Kontakt', 'Main · Runde 3'],
-  ['Entscheidung', 'Farbschema „Hafer & Espresso“', 'Farbschema · Runde 5'],
-  ['Entscheidung', 'Überschriften in Serif', 'Farbschema · Runde 4'],
-  ['Ergebnis', 'Moodboard mit 9 Bildern', 'Main · Runde 2'],
-  ['Ergebnis', 'Wireframe mobil', 'Main · Runde 5'],
-  ['Ergebnis', 'Farbpalette mit 5 Tönen', 'Farbschema · Runde 5'],
-  ['Daten', 'Öffnungszeiten: Mo–Fr 8–18 Uhr', 'Main · Runde 5'],
-  ['Daten', 'Kontakt: info@cafe-ecke.de', 'Main · Runde 2'],
-  ['Daten', 'Adresse: Weißenburger Str. 12', 'Main · Runde 2'],
-  ['Daten', 'Instagram: @cafe.ecke', 'Main · Runde 6'],
-].map(([kind, text, src]) => ({ kind, text, src }))
-
-let proposals = {
-  texte: {
-    items: [
-      { type: 'new', kind: 'Entscheidung', text: 'Headline: „Guter Kaffee, ohne Eile.“', src: 'Texte · Runde 7' },
-      { type: 'new', kind: 'Ergebnis', text: 'Über-uns-Absatz, 3 Sätze, Du-Form', src: 'Texte · Runde 5' },
-      { type: 'new', kind: 'Entscheidung', text: 'Ansprache auf der ganzen Seite: Du', src: 'Texte · Runde 4' },
-      { type: 'changed', kind: 'Daten', text: 'Kontakt: <del>info@cafe-ecke.de</del> → hallo@cafe-ecke.de', src: 'Texte · Runde 6' },
-    ],
-    conflict: { topic: 'Öffnungszeiten', main: 'Mo–Fr 8–18 Uhr', mainSrc: 'Runde 5, nach dem Abzweig', branch: 'Mo–Sa 7–18 Uhr', branchSrc: 'Runde 7' },
-  },
-  preise: {
-    items: [{ type: 'new', kind: 'Daten', text: 'Preisliste: 14 Getränke, 6 Kuchen', src: 'Preise · Runde 8' }],
-    conflict: { topic: 'Cappuccino', main: '3,20 €', mainSrc: 'Runde 6', branch: '3,50 €', branchSrc: 'Runde 9' },
-  },
-}
-
-// ---------- Weitere Mock-Projekte (immer mindestens drei befüllt) ----------
-const mkState = (rows) => rows.map(([kind, text, src]) => ({ kind, text, src }))
-const DATA = {
-  'Café-Landingpage': { branches, messages, stateEntries, proposals, open: 'texte' },
-  'Bachelorarbeit': {
-    open: 'interviews',
-    branches: [
-      { id: 'main', name: 'Main', parent: null, from: 1, to: 8, state: 'main', checkpoint: 5, pos: 280, task: 'Gliederung festlegen', notes: ['Thema: Pflegebett für zuhause', 'Literatur ist gemergt'] },
-      { id: 'literatur', name: 'Literatur', parent: 'main', fork: 1, from: 2, to: 4, state: 'merged', mergeRow: 5, pos: 200 },
-      { id: 'interviews', name: 'Interviews', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pos: 400, task: 'Interviewleitfaden', notes: ['12 Fragen an Pflegekräfte', 'Offen: Termin mit Station 3'] },
-      { id: 'titel', name: 'Titel-Ideen', parent: 'interviews', fork: 6, from: 7, to: 8, state: 'discarded', pos: 520 },
-      { id: 'kapitel3', name: 'Kapitel 3', parent: 'main', fork: 7, from: 8, to: 9, state: 'conflict', pos: 160, task: 'Anforderungen', notes: ['Liegehöhe 40–80 cm', 'Seitengitter: Norm oder Studie?'] },
-    ],
-    messages: {
-      main: [U('Meine Bachelorarbeit: ein Pflegebett für die Pflege zuhause. Hilf mir mit der Gliederung.'),
-        C('<p>Vorschlag: Einleitung, Nutzergruppen, Anforderungen, Konzept, Entwurf, Fazit. Die Literatur würde ich in einem eigenen Branch sammeln.</p>', [['new', 'Entscheidung · Gliederung']])],
-      literatur: [U('Sammle die wichtigsten Quellen zu Pflegebetten.'), C('<p>Acht Quellen, davon drei Normen und zwei Studien zur Rückenbelastung beim Umlagern.</p>', [['merged', 'Gemergt · Literatur']])],
-      interviews: [U('Schreib einen Leitfaden für Interviews mit Pflegekräften.'),
-        C('<p>Zwölf Fragen in drei Blöcken: Alltag, Belastung, Wünsche. Pro Interview etwa 30 Minuten.</p><ol><li>Wie oft verstellen Sie das Bett pro Schicht?</li><li>Wo tut es nach der Schicht weh?</li><li>Was würden Sie sofort ändern?</li></ol>', [['new', 'Ergebnis · Leitfaden']]),
-        U('Gut. Station 3 hat noch keinen Termin.'), C('<p>Notiert als offener Punkt. Er geht beim Merge mit in den Projekt-Stand.</p>', [['new', 'Daten · Termin offen']])],
-      titel: [U('Zehn Titel für die Arbeit.'), C('<ol><li>„Aufrecht pflegen“</li><li>„Das Bett als Werkzeug“</li></ol><p>… und acht weitere.</p>'), U('Noch zu früh. Verwerfen.')],
-      kapitel3: [U('Welche Liegehöhe braucht das Bett?'), C('<p>40 bis 80 cm, damit Pflegekräfte ohne Bücken arbeiten.</p>', [['new', 'Daten · Liegehöhe']]),
-        U('In Main steht die Norm für das Seitengitter, oder?'), C('<p>Ja. Ich habe die Werte aus einer Studie genommen. Beim Merge zeige ich das als Konflikt.</p>', [['conflict', 'Konflikt · Seitengitter']])],
-    },
-    stateEntries: mkState([
-      ['Entscheidung', 'Thema: Pflegebett für zuhause', 'Main · Runde 1'],
-      ['Entscheidung', 'Gliederung mit 6 Kapiteln', 'Main · Runde 2'],
-      ['Entscheidung', 'Methode: Interviews und Beobachtung', 'Main · Runde 4'],
-      ['Ergebnis', '8 Quellen, davon 3 Normen', 'Literatur · Runde 4'],
-      ['Ergebnis', 'Zeitplan bis März 2027', 'Main · Runde 6'],
-      ['Daten', 'Abgabe: 15.03.2027', 'Main · Runde 1'],
-      ['Daten', 'Seitengitter laut Norm: 22 cm über Matratze', 'Main · Runde 7'],
-    ]),
-    proposals: {
-      interviews: { items: [
-        { type: 'new', kind: 'Ergebnis', text: 'Interviewleitfaden mit 12 Fragen', src: 'Interviews · Runde 6' },
-        { type: 'new', kind: 'Daten', text: 'Termin Station 3: offen', src: 'Interviews · Runde 8' }] },
-      kapitel3: { items: [{ type: 'new', kind: 'Daten', text: 'Liegehöhe 40–80 cm', src: 'Kapitel 3 · Runde 8' }],
-        conflict: { topic: 'Seitengitter', main: '22 cm (Norm)', mainSrc: 'Runde 7', branch: '26 cm (Studie)', branchSrc: 'Runde 9' } },
-    },
-  },
-  'Portfolio 2027': {
-    open: 'casestudy',
-    branches: [
-      { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 3, pos: 280, task: 'Projektauswahl', notes: ['5 Projekte, Scan-App zuerst', 'Layout ist gemergt'] },
-      { id: 'layout', name: 'Layout', parent: 'main', fork: 2, from: 3, to: 5, state: 'merged', mergeRow: 6, pos: 200 },
-      { id: 'casestudy', name: 'Case Study', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pos: 400, task: 'Case Study gliedern', notes: ['Problem, Prozess, Ergebnis', 'Offen: Screenshots v2'] },
-      { id: 'video', name: 'Intro-Video', parent: 'casestudy', fork: 6, from: 7, to: 8, state: 'discarded', pos: 520 },
-      { id: 'bio', name: 'Über mich', parent: 'main', fork: 6, from: 7, to: 8, state: 'conflict', pos: 160, task: 'Bio-Text', notes: ['3 Sätze, Ich-Form', 'Standort: München oder remote?'] },
-    ],
-    messages: {
-      main: [U('Welche Projekte kommen ins Portfolio 2027?'), C('<p>Fünf, mit der Scan-App vorn. Sie zeigt den ganzen Weg von der Recherche bis zur fertigen App.</p>', [['new', 'Entscheidung · Auswahl']])],
-      layout: [U('Ein ruhiges Raster für die Projektseiten.'), C('<p>Zwölf Spalten, große Bilder, Text nur in der mittleren Breite. Ist in Main gemergt.</p>', [['merged', 'Gemergt · Layout']])],
-      casestudy: [U('Gliedere die Case Study zur Scan-App.'),
-        C('<p>Drei Teile, je eine Bildschirmhöhe:</p><ol><li>Problem: Wohnungssuche ist unübersichtlich.</li><li>Prozess: Interviews, Wireframes, Tests.</li><li>Ergebnis: App mit Scan und Vergleich.</li></ol>', [['new', 'Ergebnis · Gliederung']]),
-        U('Die Screenshots von v2 fehlen noch.'), C('<p>Notiert. Ich lasse an der Stelle einen Platzhalter mit Bildunterschrift.</p>', [['new', 'Daten · Screenshots offen']])],
-      video: [U('Brauche ich ein Intro-Video?'), C('<p>Es kostet viel Zeit und wird selten ganz angesehen. Ein Bild mit Bewegung reicht.</p>'), U('Stimmt. Verwerfen.')],
-      bio: [U('Schreib drei Sätze über mich.'), C('<p>Entwurf steht, Ich-Form, ohne Superlative.</p>', [['new', 'Ergebnis · Bio']]),
-        U('In Main steht München als Standort.'), C('<p>Ich habe „remote“ geschrieben. Beim Merge zeige ich das als Konflikt.</p>', [['conflict', 'Konflikt · Standort']])],
-    },
-    stateEntries: mkState([
-      ['Entscheidung', '5 Projekte, Scan-App zuerst', 'Main · Runde 2'],
-      ['Entscheidung', 'Raster mit 12 Spalten', 'Layout · Runde 5'],
-      ['Entscheidung', 'Texte in Ich-Form, ohne Superlative', 'Main · Runde 3'],
-      ['Ergebnis', 'Startseite als Wireframe', 'Main · Runde 5'],
-      ['Ergebnis', 'Schriftpaar: Serif und Sans', 'Layout · Runde 4'],
-      ['Daten', 'Standort: München', 'Main · Runde 6'],
-      ['Daten', 'Live bis Februar 2027', 'Main · Runde 1'],
-    ]),
-    proposals: {
-      casestudy: { items: [
-        { type: 'new', kind: 'Ergebnis', text: 'Gliederung der Case Study in 3 Teilen', src: 'Case Study · Runde 6' },
-        { type: 'new', kind: 'Daten', text: 'Screenshots v2: offen', src: 'Case Study · Runde 8' }] },
-      bio: { items: [{ type: 'new', kind: 'Ergebnis', text: 'Bio-Text, 3 Sätze', src: 'Über mich · Runde 7' }],
-        conflict: { topic: 'Standort', main: 'München', mainSrc: 'Runde 6', branch: 'remote', branchSrc: 'Runde 8' } },
-    },
-  },
-}
 function loadProject(name) {
   const d = DATA[name]; if (!d) return
   ;({ branches, messages, stateEntries, proposals } = d)
-  panes = [{ type: 'chat', id: d.open }]; focus = 0
+  drafts = d.drafts ||= {} // angefangene Nachrichten je Chat, gehören zum Projekt
+  panes = (d.view?.panes || []).filter((p) => byId(p.id)).slice(0, maxPanes()) // zuletzt offene Chats dieses Projekts
+  if (!panes.length) panes = [{ type: 'chat', id: byId(d.open) ? d.open : 'main' }]
+  focus = Math.min(d.view?.focus || 0, panes.length - 1)
   shown = null // anderes Projekt: sofort zeichnen, nicht hinübergleiten
   fitPaneWidth(); render(); fit()
 }
@@ -172,9 +28,8 @@ function loadProject(name) {
 // ---------- Ansicht ----------
 const view = { x: 24, y: 40, z: 1 }
 let autoFit = true // true, bis man selbst verschiebt oder zoomt: dann passt sich der Baum nicht mehr von allein an
-let panes = [{ type: 'chat', id: 'texte' }]
+let panes = []
 let focus = 0
-const drafts = {} // angefangene Nachrichten je Branch, überleben jedes Neuzeichnen
 const focusedBranch = () => (panes[focus]?.type === 'chat' ? byId(panes[focus].id) : null)
 
 // ---------- Baum ----------
@@ -185,7 +40,6 @@ const laneColorClass = (b) => {
 }
 const chipFor = (b) => {
   const out = []
-  if (b.state === 'main') out.push(`<span class="chip plain open">${b.to} Runden</span>`)
   if (b.state === 'merged') out.push('<span class="chip merged">gemergt</span>')
   if (b.state === 'discarded') out.push('<span class="chip discarded">verworfen</span>')
   if (b.state === 'conflict') out.push('<span class="chip conflict">Konflikt</span>')
@@ -193,10 +47,15 @@ const chipFor = (b) => {
 }
 const hasCard = (b) => !['merged', 'discarded'].includes(b.state)
 const tipRow = (b) => Math.max(b.from, b.to)
+// Runde = Punkt im Baum = Nutzer-Nachricht oder Merge im Chat
+const roundsOf = (b) => (messages[b.id] || []).filter((m) => m.r !== 'claude')
+const upTo = (r) => (r > 0 ? ` bis Runde ${r}` : '')
 // Ohne eigene Runde gibt es nichts zu mergen (Lucas, 18.12.2026). Main selbst wird nie gemergt
 const isEmptyBranch = (b) => b.to < b.from
 const emptyHint = (b) => toast(`${b.name} ist noch leer: erst eine Nachricht schreiben, dann mergen`)
-const KNOWS = 'Kennt alles aus ' // Platzhalter auf der Karte, kein Ergebnis: geht nie in den Projekt-Stand
+const KNOWS = 'Kennt alles aus ', LAST = 'Zuletzt: ' // Hinweise auf der Karte, keine Ergebnisse: gehen nie in den Projekt-Stand
+const NOTHING = 'Noch keine Einträge'
+const isHint = (n) => n.startsWith(KNOWS) || n.startsWith(LAST) || n === NOTHING
 const mergeTarget = (m) => byId(m.into || m.parent)
 const mergedInto = (b) => branches.filter((m) => m.state === 'merged' && mergeTarget(m) === b)
 const curve = (x1, y1, x2, y2) => { const dx = x2 - x1, k = dx < 0 ? Math.min(24, -dx) : dx * 0.8; return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
@@ -380,16 +239,17 @@ function renderTree({ layout = true, dur = 320 } = {}) {
     // Gemergt: die Linie läuft auf ihrer Etage bis kurz vor das Ziel und biegt erst dort ab
     const bend = a.mx == null ? end : Math.max(end, a.mx - STEP), stop = Math.max(bend, a.tail ?? bend)
     if (stop > a.x0) g += `<line class="spine" x1="${a.x0}" y1="${Y}" x2="${stop}" y2="${Y}"/>`
+    if (a.mx != null) g += `<path class="edge" d="${curve(bend, Y, a.mx, a.my)}"/>`
+    if (a.cx != null) { const f = floatOf(b); g += f ? `<path class="spine" d="${curve(end, Y, a.cx + f.x, Y + f.y)}"/>` : `<line class="spine" x1="${end}" y1="${Y}" x2="${a.cx}" y2="${Y}"/>` }
+    // Punkte nach allen Linien, sonst läuft die Linie zur Karte durch den letzten Punkt
     if (a.dot) g += `<circle class="node start" cx="${a.x0}" cy="${Y}" r="4"/>`
-    if (a.mx != null) g += `<path class="edge" d="${curve(bend, Y, a.mx - 2, a.my)}"/><path class="arrow" d="M${a.mx - 8.5} ${a.my - 4.5} ${a.mx - 3} ${a.my} ${a.mx - 8.5} ${a.my + 4.5}"/>`
     const merges = mergedInto(b)
     a.xs.forEach((X, i) => {
-      const r = b.from + i, into = merges.filter((m) => m.mergeRow === r)
-      if (b.checkpoint === r) g += `<rect class="checkpoint" data-tip="Checkpoint · Runde ${r}|Zielgruppe und Ton festgelegt" x="${X - 5}" y="${Y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${X} ${Y})"/>`
-      else if (into.length) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${esc(into.map((m) => m.name).join(', '))} → ${esc(b.name)}" cx="${X}" cy="${Y}" r="4"/>`
-      else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${i + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
+      const r = b.from + i
+      if (b.checkpoint === r) g += `<rect class="checkpoint" x="${X - 5}" y="${Y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${X} ${Y})"/>`
+      else g += `<circle class="node${merges.some((m) => m.mergeRow === r) ? ' merge-commit' : ''}" cx="${X}" cy="${Y}" r="4"/>`
+      g += `<circle class="node-hit" data-round="${r}" cx="${X}" cy="${Y}" r="12"/>`
     })
-    if (a.cx != null) { const f = floatOf(b); g += f ? `<path class="spine" d="${curve(end, Y, a.cx + f.x, Y + f.y)}"/>` : `<line class="spine" x1="${end}" y1="${Y}" x2="${a.cx}" y2="${Y}"/>` }
     return `<g class="lane ${laneColorClass(b)}" data-id="${b.id}">${g}</g>`
   }).join('')
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
@@ -411,8 +271,12 @@ let stateShown = false
 function renderSidebar() {
   renderTabs()
   const groups = [['Entscheidung', 'Entscheidungen'], ['Ergebnis', 'Ergebnisse'], ['Daten', 'Daten']]
-  $('#side-state').innerHTML = stateShown ? groups.map(([g, h]) => `<section><h3>${h}</h3>${stateEntries.filter((e) => e.kind === g).map((e) => `
-    <div class="state-row${e.fresh ? ' is-fresh' : ''}"><span>${e.text}</span><span class="diff-src">${esc(e.src)}</span></div>`).join('')}</section>`).join('') : ''
+  const row = (e) => {
+    const age = Date.now() - (e.fresh || 0) // neue Einträge leuchten einmal kurz auf, auch wenn zwischendurch neu gezeichnet wird
+    return `<div class="state-row${age < 2400 ? ' is-fresh' : ''}"${age < 2400 ? ` style="animation-delay:${-age}ms"` : ''}><span>${e.text}</span><span class="diff-src">${esc(e.src)}</span></div>`
+  }
+  const html = groups.map(([g, h]) => [h, stateEntries.filter((e) => e.kind === g)]).filter(([, list]) => list.length).map(([h, list]) => `<section><h3>${h}</h3>${list.map(row).join('')}</section>`).join('')
+  $('#side-state').innerHTML = stateShown ? html || '<p class="side-empty">Noch nichts festgehalten. Einträge kommen aus Main und aus Merges.</p>' : ''
   $('#open-state').classList.toggle('is-active', stateShown); $('#open-state').setAttribute('aria-expanded', stateShown)
 }
 
@@ -421,36 +285,48 @@ const readOnly = (b) => b.state === 'merged' || b.state === 'discarded'
 function paneChat(b, i) {
   const p = byId(b.parent)
   const msgs = messages[b.id] || []
-  const list = msgs.length ? msgs.map((m) => m.r === 'user'
-    ? `<div class="msg user">${m.t}</div>`
-    : `<div class="msg claude${m.typing ? ' typing' : ''}">${m.t}${m.chips ? `<div class="results">${m.chips.map(([c, l]) => `<span class="chip ${c}">${l}</span>`).join('')}</div>` : ''}</div>`).join('')
-    : (p ? `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p.name)} bis Runde ${b.fork}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
+  let r = b.from - 1
+  const list = msgs.length ? msgs.map((m) => {
+    if (m.r !== 'claude') r++
+    if (m.r === 'merge') return `<button class="merge-note" data-round="${r}" data-goto="${m.from}" data-title="Chat öffnen">${icon('merge')}<span>${esc(byId(m.from)?.name || m.name)} gemergt · ${entries(m.n)}</span></button>`
+    if (m.r === 'user') return `<div class="msg user" data-round="${r}">${m.t}</div>`
+    return `<div class="msg claude${m.typing ? ' typing' : ''}">${m.t}${m.chips ? `<div class="results">${m.chips.map(([c, l]) => `<span class="chip ${c}">${esc(l)}</span>`).join('')}</div>` : ''}</div>`
+  }).join('')
+    : (p ? `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p.name)}${upTo(b.fork)}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
       : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
-    ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(mergeTarget(b).name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
+    ? `<div class="readonly-note"><span>${b.state === 'merged' ? `Gemergt in ${esc(mergeTarget(b).name)} · nur lesbar` : 'Verworfen · nur lesbar'}</span>${b.state === 'merged' ? `<button class="btn btn-secondary" data-goto="${mergeTarget(b).id}">${esc(mergeTarget(b).name)} öffnen</button>` : ''}</div>`
     : `<form class="composer composer-line" data-send="${i}" data-id="${b.id}">
         <button class="composer-btn" type="button" data-dummy="Anhänge" aria-label="Anhang hinzufügen" data-title="Anhang hinzufügen">${icon('plus')}</button>
-        <textarea rows="1" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
+        <textarea rows="1" placeholder="${msgs.length ? `Antworte in ${esc(b.name)} …` : 'Schreib die erste Nachricht …'}" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
         <button class="composer-btn" type="button" data-dummy="Sprachmodus" aria-label="Sprachmodus" data-title="Sprachmodus">${icon('wave')}</button>
         <button class="composer-btn" type="button" data-dummy="Diktieren" aria-label="Diktieren" data-title="Diktieren">${icon('mic')}</button>
         <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>
       <div class="composer-foot">
         <button class="foot-btn" type="button" data-foot-fork="${i}" data-title="Neuen Branch von ${esc(b.name)} abzweigen">${icon('branch')}Abzweigen</button>
         ${b.id !== 'main' ? `<button class="foot-btn" type="button" data-foot-merge="${i}" ${isEmptyBranch(b) ? 'aria-disabled="true" data-title="Noch leer, nichts zu mergen"' : `data-title="${esc(b.name)} in einen anderen Chat mergen"`}>${icon('merge')}Mergen</button>` : ''}
-        <button class="foot-btn foot-model" type="button" data-dummy="Modellwahl" data-title="Modell und Aufwand">Opus 5.5 <span class="foot-effort">High</span><span class="foot-meter" aria-hidden="true"><span></span></span></button>
+        <button class="foot-btn foot-model" type="button" data-model="${i}" aria-haspopup="menu" aria-expanded="false" data-title="Modell und Aufwand">${MODELS[modelOf(b)]} <span class="foot-effort">${EFFORTS[effortOf(b)][0]}</span><span class="foot-meter" aria-hidden="true"><span style="width:${EFFORTS[effortOf(b)][1]}%"></span></span></button>
       </div>`
   return `
     <header class="titlebar pane-head">
-      <div class="titlebar-title"><span class="title">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
+      <div class="titlebar-title"><span class="title" data-title="Doppelklick zum Umbenennen">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
       <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
-        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}
+        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Chat schließen">${icon('x')}</button>` : ''}
         <button class="icon-btn" data-split-pick="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Zweiten Chat daneben öffnen" data-title="Chat daneben öffnen">${icon('split')}</button>
         ${i === panes.length - 1 ? fullBtn() : ''}${hideRight(i)}
       </div>
     </header>
     <div class="messages">${list}</div>
+    <div class="to-end"><button class="icon-btn" data-end aria-label="Zum Ende" data-title="Zum Ende">${icon('arrow-down')}</button></div>
     ${composer}`
 }
+// Modell und Aufwand: Standard aus den Einstellungen, je Chat überschreibbar. Beides nur Anzeige, der Entwurf hat keine KI.
+const MODELS = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5', haiku: 'Haiku 5.5' }
+const EFFORTS = { low: ['Niedrig', 33], medium: ['Mittel', 66], high: ['Hoch', 100] }
+const prefs = { model: 'opus', effort: 'high' }
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('branch-ai-prefs'))) } catch {}
+const modelOf = (b) => (MODELS[b.model] ? b.model : prefs.model), effortOf = (b) => (EFFORTS[b.effort] ? b.effort : prefs.effort)
+function setPref(key, val) { prefs[key] = val; try { localStorage.setItem('branch-ai-prefs', JSON.stringify(prefs)) } catch {} renderPanes() }
 // Vollbild: der Chat nimmt die ganze Fläche ein, der Baum verschwindet. Nochmal klicken holt ihn zurück.
 const fullBtn = () => { const on = $('#window').classList.contains('chat-full'); return `<button class="icon-btn${on ? ' is-on' : ''}" data-full aria-pressed="${on}" aria-label="Chat im Vollbild" data-title="${on ? 'Vollbild beenden' : 'Chat im Vollbild'}">${icon('full')}</button>` }
 function toggleFull(force) {
@@ -474,14 +350,27 @@ function renderPanes() {
     scroll[el.dataset.bid] = m.scrollHeight - m.scrollTop - m.clientHeight < 24 ? null : m.scrollTop
   })
   host.innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id}">${paneChat(byId(p.id), i)}</section>`).join('')
-  host.querySelectorAll('.pane').forEach((el) => { const m = el.querySelector('.messages'); if (m) m.scrollTop = scroll[el.dataset.bid] ?? m.scrollHeight })
+  host.querySelectorAll('.pane').forEach((el) => { const m = el.querySelector('.messages'); if (m) { m.scrollTop = scroll[el.dataset.bid] ?? m.scrollHeight; markEnd(m) } })
   host.querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))
   if (focusId) { const ta = host.querySelector(`.composer[data-id="${focusId}"] textarea`); if (ta) { ta.focus(); ta.setSelectionRange(caret, caret) } }
   updateToolbar()
 }
-function updateToolbar() {
-  $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
-  const f = focusedBranch()
+const updateToolbar = () => $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
+// Lange Chats: Knopf zum Ende erscheint, sobald man hochgescrollt hat
+function markEnd(m) {
+  const rest = m.scrollHeight - m.scrollTop - m.clientHeight
+  // Ändert die Pane ihre Größe, bricht der Text neu um: wer am Ende war, bleibt am Ende
+  const size = m.clientWidth + 'x' + m.clientHeight, resized = m.lastSize !== size
+  m.lastSize = size
+  if (m.atEnd && resized) { m.scrollTop = m.scrollHeight; return }
+  m.atEnd = rest < 24
+  m.nextElementSibling?.classList.toggle('is-on', rest > 120)
+}
+$('#panes').addEventListener('scroll', (e) => e.target.matches?.('.messages') && markEnd(e.target), true)
+// Runde im offenen Chat nach oben holen, z. B. nach Klick auf ihren Punkt im Baum
+function showRound(id, r, smooth) {
+  const m = $(`.pane[data-bid="${id}"] .messages`), el = m?.querySelector(`[data-round="${r}"]`); if (!el) return
+  m.scrollTo({ top: el.offsetTop - m.offsetTop - 16, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' })
 }
 const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
 // Drei Chats nebeneinander passen ab 1024 px Fensterbreite (Lucas, 18.12.2026): Wird es eng,
@@ -491,21 +380,23 @@ let treeMin = TREE_OK
 const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - GRIP - TREE_OK) / PANE_OK), Math.min(3, Math.floor((innerWidth - GRIP - TREE_TIGHT) / PANE_TIGHT)))
 function fitPaneWidth() {
   const n = panes.length, room = (tree) => (innerWidth - leftW() - GRIP - tree) / n
-  if (n > 1 && leftW() && room(TREE_TIGHT) < PANE_TIGHT) $('#window').classList.add('left-closed')
-  treeMin = n === 1 || room(TREE_OK) >= PANE_OK ? TREE_OK : room(TREE_SNUG) >= PANE_SNUG ? TREE_SNUG : TREE_TIGHT
+  if (leftW() && room(TREE_TIGHT) < (n > 1 ? PANE_TIGHT : PANE_SNUG)) $('#window').classList.add('left-closed')
+  treeMin = room(TREE_OK) >= PANE_OK ? TREE_OK : room(TREE_SNUG) >= PANE_SNUG ? TREE_SNUG : TREE_TIGHT
   const w = $('#window').style
   w.setProperty('--pane-min', treeMin + 'px')
   w.setProperty('--chat-w', Math.min(n * room(treeMin), n * 420 + (n === 1 ? 20 : 0)) + 'px')
 }
 function render() { renderTree(); renderSidebar(); renderPanes(); save() }
 
+const noRoom = () => toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen')
 function openBranch(id, newPane = false) {
   $('#window').classList.remove('right-closed')
   const target = { type: 'chat', id }
   const existing = panes.findIndex((p) => p.type === 'chat' && p.id === id)
   if (existing >= 0) focus = existing // schon offen: hinspringen statt verdoppeln
-  else if (newPane && panes.length < maxPanes()) { panes.push(target); focus = panes.length - 1; fitPaneWidth() }
-  else { if (newPane) toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen'); panes[focus] = target }
+  else if (!newPane) panes[focus] = target
+  else if (panes.length < maxPanes()) { panes.splice(++focus, 0, target); fitPaneWidth() } // direkt neben den aktiven Chat
+  else return noRoom()
   if (!$('#merge').hidden && draft?.b.id !== id) closeMerge()
   render()
 }
@@ -513,12 +404,15 @@ function openBranch(id, newPane = false) {
 // ---------- Toast, Menü, Tooltip ----------
 let toastTimer
 // action = [Beschriftung, Funktion], z. B. Rückgängig
-function toast(text, action) {
+function toast(text, action, ms = action ? 5000 : 2600) {
   const t = $('#toast')
   t.innerHTML = `<span>${esc(text)}</span>${action ? `<button class="toast-action">${esc(action[0])}</button>` : ''}`
   t.hidden = false
+  // Mittig über dem Baum; ist der zu schmal oder verdeckt, mittig im Fenster über den Eingabefeldern
+  const r = $('.stage').getBoundingClientRect(), onTree = !$('#window').classList.contains('chat-full') && r.width >= t.offsetWidth + 24
+  t.style.left = (onTree ? r.left + r.width / 2 : innerWidth / 2) + 'px'; t.style.bottom = (onTree ? 20 : 120) + 'px'
   t.onclick = action ? (e) => { if (e.target.closest('.toast-action')) { t.hidden = true; action[1]() } } : null
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), action ? 5000 : 2600)
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms)
 }
 // items: [Beschriftung, Funktion, gefährlich?] oder '-' für einen Trenner
 let menuAnchor = null
@@ -531,7 +425,7 @@ function openMenu(anchor, items, align = 'right') {
   closeMenuAnchor(); menuAnchor = anchor; anchor.classList.add('is-on'); anchor.setAttribute('aria-expanded', 'true')
   const r = anchor.getBoundingClientRect()
   const below = r.bottom + 4 + m.offsetHeight <= innerHeight - 8
-  m.style.top = (below ? r.bottom + 4 : r.top - 4 - m.offsetHeight) + 'px'
+  m.style.top = (below ? r.bottom + 4 : Math.max(8, r.top - 4 - m.offsetHeight)) + 'px'
   m.style.left = Math.max(8, Math.min(align === 'left' ? r.left : r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px'
   m.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { closeMenu(); items[k][1]() } }
   m.querySelector('.menu-item')?.focus()
@@ -550,13 +444,24 @@ $('#menu').addEventListener('keydown', (e) => {
 const closeFork = () => { $('#fork-pop').hidden = true }
 const closeOverlays = () => { closeMenu(); closeFork() }
 
+// Offenes Fenster sperrt alles dahinter: Tab und Klicks bleiben im Fenster, beim Schließen kehrt der Fokus zurück
+const SCRIMS = ['#finder', '#settings', '#merge', '#dialog'], scrimBack = {}
+const scrimOpen = () => SCRIMS.some((id) => !$(id).hidden)
+const syncInert = () => { $('.topbar').inert = $('#window').inert = scrimOpen(); $('#settings').inert = !$('#dialog').hidden }
+function openScrim(id) { scrimBack[id] = document.activeElement; $(id).hidden = false; syncInert() }
+function closeScrim(id) {
+  if ($(id).hidden) return
+  $(id).hidden = true; syncInert()
+  if (scrimBack[id]?.isConnected) scrimBack[id].focus({ preventScroll: true })
+}
+
 // Bestätigen im Stil der App statt confirm() des Browsers
 function confirmDialog({ title, text, ok }) {
   return new Promise((resolve) => {
-    const d = $('#dialog'), back = document.activeElement
+    const d = $('#dialog')
     $('#dlg-title').textContent = title; $('#dlg-text').textContent = text; $('#dlg-ok').textContent = ok
-    d.hidden = false; $('#dlg-ok').focus()
-    const done = (v) => { d.hidden = true; d.onclick = d.onkeydown = null; back?.focus?.(); resolve(v) }
+    openScrim('#dialog'); $('#dlg-ok').focus()
+    const done = (v) => { closeScrim('#dialog'); d.onclick = d.onkeydown = null; resolve(v) }
     d.onclick = (e) => { if (e.target === d || e.target.closest('#dlg-cancel')) done(false); else if (e.target.closest('#dlg-ok')) done(true) }
     d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false) } }
   })
@@ -576,6 +481,7 @@ function drawGrid(x, y, z) {
   dot.setAttribute('cx', s / 2); dot.setAttribute('cy', s / 2)
 }
 function applyView() {
+  $('#tip').hidden = true
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
   drawGrid(view.x, view.y, view.z)
 }
@@ -596,7 +502,7 @@ function zoomAt(cx, cy, factor) {
   holdView()
   const r = canvas.getBoundingClientRect()
   const px = cx - r.left, py = cy - r.top
-  const z = Math.min(2.5, Math.max(0.3, view.z * factor))
+  const z = Math.min(2.5, Math.max(Math.min(0.3, view.z), view.z * factor))
   view.x = px - ((px - view.x) / view.z) * z
   view.y = py - ((py - view.y) / view.z) * z
   view.z = z
@@ -607,12 +513,13 @@ function fit({ animate, dur = 320 } = {}) {
   autoFit = true
   const r = canvas.getBoundingClientRect()
   const w = Math.max(...[...geo.values()].map(rightOf)) + 24
-  const h = Math.max(...branches.map((b) => b.pos)) + 100
-  const sheet = $('#merge').hidden ? 0 : $('#merge').offsetHeight + 8
-  const availH = r.height - 56 - sheet - 16
+  // Höhe vom obersten bis zum untersten sichtbaren Teil, damit der Baum wirklich mittig sitzt
+  const cardH = (b) => (hasCard(b) ? $(`#lane-heads .bcard[data-id="${b.id}"]`)?.offsetHeight || 80 : 0)
+  const top = Math.min(...branches.map((b) => b.pos)) - 32, h = Math.max(...branches.map((b) => b.pos + Math.max(16, cardH(b) - 18))) + 8 - top
+  const availH = r.height - 56 - 16
   if (r.width < 120 || availH < 80) return // Fläche verdeckt, z. B. Chat im Vollbild: der ResizeObserver holt es nach, sobald sie wieder da ist
-  const z = Math.max(0.1, Math.min(1.4, (r.width - 48) / w, availH / h))
-  moveView({ z, x: (r.width - w * z) / 2, y: 56 + Math.max(0, (availH - h * z) / 2) }, animate ? dur : 0)
+  const z = Math.max(0.1, Math.min(1.15, (r.width - 48) / w, availH / h))
+  moveView({ z, x: (r.width - w * z) / 2, y: 56 + Math.max(0, (availH - h * z) / 2) - top * z }, animate ? dur : 0)
 }
 // Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreis rechts daneben zu sehen ist
 function reveal(b, dur) {
@@ -633,11 +540,13 @@ new ResizeObserver(([e]) => {
 }).observe(canvas)
 
 canvas.addEventListener('wheel', (e) => {
-  if (e.target.closest('.merge-card, .popover')) return
+  if (e.target.closest('.popover')) return
   e.preventDefault()
   if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)))
   else { holdView(); view.x -= e.deltaX; view.y -= e.deltaY; applyView() }
 }, { passive: false })
+// Doppelklick auf die freie Fläche zeigt wieder den ganzen Baum (wie ⌘0)
+canvas.addEventListener('dblclick', (e) => { if (!e.target.closest('.lane-head, .lane, .popover, .empty-project, button')) fit({ animate: true }) })
 
 // Safari meldet Pinch nicht als ctrl+Scrollen, sondern als Gesten-Events
 let gestureScale = 1
@@ -697,14 +606,14 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   const head = e.target.closest('.lane-head')
   if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sx: e.clientX, sy: e.clientY, p0: byId(head.dataset.id).pos, l0: byId(head.dataset.id).level, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch {} return }
-  if (e.target.closest('button, input, .merge-card, .popover, .lane')) return
+  if (e.target.closest('button, input, .popover, .lane')) return
   stopCam?.(); cam = null
   drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x0: view.x, y0: view.y }
   canvas.classList.add('is-panning'); try { canvas.setPointerCapture(e.pointerId) } catch {}
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return
-  if (drag.kind === 'pan') { holdView(); view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
+  if (drag.kind === 'pan') { if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return; drag.moved = true; holdView(); view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
   const dy = (e.clientY - drag.sy) / view.z
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (!drag.moved) return
@@ -766,78 +675,80 @@ canvas.addEventListener('pointercancel', () => {
   if (b) { settle = f && { id: b.id, ...f }; settleFloat(b, f); renderTree(); save() }
 })
 
-$('#graph').addEventListener('click', (e) => { const lane = e.target.closest('.lane'); if (lane && !swallowClick) openBranch(lane.dataset.id, e.metaKey) })
+$('#graph').addEventListener('click', (e) => {
+  const lane = e.target.closest('.lane'); if (!lane || swallowClick) return
+  const id = lane.dataset.id, r = e.target.closest('.node-hit')?.dataset.round, wasOpen = panes.some((p) => p.id === id)
+  openBranch(id, e.metaKey)
+  if (r) showRound(id, r, wasOpen) // Klick auf einen Punkt springt im Chat zu dieser Runde
+})
+// Hover auf einen Punkt: worum ging es in dieser Runde? Feste Größe, egal wie weit man herausgezoomt hat
 $('#graph').addEventListener('mouseover', (e) => {
-  const el = e.target.closest('[data-tip]'); const tip = $('#tip')
-  if (!el) { tip.hidden = true; return }
-  const [title, sub] = el.dataset.tip.split('|')
-  tip.innerHTML = `<strong>${esc(title)}</strong><span>${esc(sub)}</span>`
-  const bb = el.getBBox()
-  tip.style.left = HEAD_W + bb.x + bb.width / 2 - 20 + 'px'; tip.style.top = bb.y + bb.height + 8 + 'px'; tip.hidden = false
+  const el = e.target.closest('.node-hit'), tip = $('#tip')
+  if (!el || drag || picking) { tip.hidden = true; return }
+  const b = byId(el.closest('.lane').dataset.id), r = +el.dataset.round, m = roundsOf(b)[r - b.from]
+  const sub = b.checkpoint === r && b.checkpointNote ? b.checkpointNote : !m ? '' : m.r === 'merge' ? `${byId(m.from)?.name || m.name} gemergt · ${entries(m.n)}` : clip(plain(m.t), 90)
+  tip.innerHTML = `<strong>${b.checkpoint === r ? 'Checkpoint' : esc(b.name)} · Runde ${r}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}`
+  tip.hidden = false
+  const n = el.getBoundingClientRect(), x = n.left + n.width / 2, y = n.top + n.height / 2, gap = Math.max(10, 8 * view.z)
+  tip.style.left = Math.max(8, Math.min(x - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8)) + 'px'
+  tip.style.top = (y + gap + tip.offsetHeight > innerHeight - 8 ? y - gap - tip.offsetHeight : y + gap) + 'px'
 })
 $('#graph').addEventListener('mouseleave', () => ($('#tip').hidden = true))
 
-
 // ---------- Merge ----------
-let draft = null // aktueller Merge-Vorschlag mit Auswahl
+// Kleiner Dialog über der App: nur wählen, wie ausführlich der Merge in den Projekt-Stand geht (Lucas, 18.12.2026)
+const DETAIL = {
+  short: 'Nur Entscheidungen und geänderte Werte.',
+  normal: 'Alle Ergebnisse, je eine Zeile.',
+  full: 'Alles, mit früheren Werten und Verlauf.',
+}
+let draft = null // aktueller Merge: Quelle, Ziel, Einträge, Stufe
 function openMerge(src, target) {
   const b = src || focusedBranch(); if (!b || b.id === 'main') return
   if (isEmptyBranch(b)) return emptyHint(b)
   const into = target || byId(b.parent)
-  // Ohne vorbereiteten Vorschlag (oder bei anderem Ziel als dem Eltern-Branch): Notizen des Branches als neue Einträge
-  const notes = (b.notes || []).filter((n) => !n.startsWith(KNOWS))
-  const p = into.id === b.parent && proposals[b.id] ? proposals[b.id]
-    : { items: (notes.length ? notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
-  draft = { b, into, items: p.items.map((it) => ({ ...it, on: true })), conflict: p.conflict && { ...p.conflict, pick: null } }
-  closeOverlays(); renderMerge(); $('#merge').hidden = false
-  fit({ animate: true }) // Baum rückt über das Sheet, nichts bleibt verdeckt
-  updateToolbar()
+  // Ohne vorbereiteten Vorschlag, z. B. wenn im Branch nur gefragt wurde: Notizen des Branches als neue Einträge
+  const notes = (b.notes || []).filter((n) => !isHint(n))
+  const p = proposals[b.id] || { items: (notes.length ? notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
+  draft = { b, into, items: p.items, conflict: p.conflict }
+  closeOverlays(); hideTip()
+  $('#merge-title').textContent = `${b.name} in ${into.name} mergen`
+  setDetail('normal')
+  openScrim('#merge'); $('#merge-go').focus()
 }
-function closeMerge() {
-  if ($('#merge').hidden) return
-  $('#merge').hidden = true
-  if (autoFit) fit({ animate: true })
-  updateToolbar()
+const closeMerge = () => closeScrim('#merge')
+function setDetail(level) {
+  draft.level = level
+  $('#merge-detail').querySelectorAll('button').forEach((el) => { const on = el.dataset.detail === level; el.setAttribute('aria-checked', on); el.tabIndex = on ? 0 : -1 })
+  $('#merge-hint').textContent = `${DETAIL[level]} ${entries(mergeEntries().length)}.`
 }
-function renderMerge() {
-  const { b, items, conflict } = draft
-  const parent = draft.into
-  const n = (t) => items.filter((i) => i.type === t).length
-  const count = items.filter((i) => i.on).length + (conflict?.pick ? 1 : 0)
-  const blocked = conflict && !conflict.pick
-  const row = (it, k) => `
-    <div class="diff ${it.type}${it.on ? '' : ' is-skipped'}">
-      <span class="diff-kind">${it.kind}</span><span class="diff-text">${it.text}</span><span class="diff-src">${esc(it.src)}</span>
-      <div class="diff-actions"><button class="icon-btn${it.on ? ' is-on' : ''}" data-item="${k}" data-on="1" title="Übernehmen">${icon('check')}</button><button class="icon-btn${it.on ? '' : ' is-on'}" data-item="${k}" data-on="0" title="Weglassen">${icon('x')}</button></div>
-    </div>`
-  const pick = (v, label) => `<button role="radio" aria-checked="${conflict.pick === v}" data-pick="${v}">${label}</button>`
-  $('#merge').innerHTML = `
-    <header class="mc-head">${icon('merge')}
-      <div class="mc-title"><strong>Merge-Vorschlag</strong><span>${esc(b.name)} → ${esc(parent.name)}</span></div>
-      <div class="mc-counts">${n('new') ? `<span class="chip new">${n('new')} neu</span>` : ''}${n('changed') ? `<span class="chip changed">${n('changed')} geändert</span>` : ''}${conflict ? '<span class="chip conflict">1 Konflikt</span>' : ''}</div>
-      <button class="icon-btn" data-merge-close title="Schließen (Esc)">${icon('x')}</button>
-    </header>
-    <div class="mc-body">${items.map(row).join('')}
-      ${conflict ? `<div class="diff conflict"><div class="diff-main">
-        <div class="conflict-head"><span class="diff-kind">Konflikt · ${conflict.topic}</span>
-          <div class="segmented" role="radiogroup" aria-label="Konflikt lösen">${pick('main', parent.name + ' behalten')}${pick('branch', b.name + ' übernehmen')}${pick('both', 'Beides notieren')}</div></div>
-        <div class="conflict-cols">
-          <div><span class="side">${esc(parent.name)}</span><strong>${conflict.main}</strong><span class="diff-src">${conflict.mainSrc}</span></div>
-          <div><span class="side">${esc(b.name)}</span><strong>${conflict.branch}</strong><span class="diff-src">${conflict.branchSrc}</span></div>
-        </div></div></div>` : ''}
-    </div>
-    <footer class="mc-foot">
-      <span class="mc-note">Schreibt ${count} Einträge in <code>state.md</code>${blocked ? ' · erst den Konflikt lösen' : ''}.</span>
-      <button class="btn btn-secondary" data-merge-close>Abbrechen</button>
-      <button class="btn btn-primary" data-merge-apply ${blocked || !count ? 'disabled' : ''}>Übernehmen (${count})</button>
-    </footer>`
+// Was in den Projekt-Stand geht. replaces = Thema, dessen alter Eintrag überschrieben wird.
+// Bei einem Konflikt gilt der Wert aus dem Branch, der alte bleibt in jeder Stufe daneben lesbar: nichts verschwindet still.
+function mergeEntries() {
+  const { b, items, conflict, level } = draft
+  const important = items.filter((i) => i.type === 'changed' || i.kind === 'Entscheidung')
+  const list = level !== 'short' ? items : important.length || conflict ? important : items.slice(0, 1)
+  const out = list.map((i) => {
+    const old = i.text.match(/<del>(.*?)<\/del> → /)
+    const text = old ? i.text.replace(old[0], '') + (level === 'full' ? ` (vorher ${old[1]})` : '') : i.text
+    return { kind: i.kind, text, src: i.src, replaces: i.type === 'changed' ? topicOf(text) : null }
+  })
+  if (conflict) out.push({ kind: 'Daten', text: `${conflict.topic}: ${conflict.branch} (${byId(b.parent).name}: ${conflict.main})`, src: `${b.name} · ${conflict.branchSrc}`, replaces: conflict.topic })
+  if (level === 'full') out.push({ kind: 'Ergebnis', text: `Verlauf ${esc(b.name)}: ${esc(b.task || b.name)}, Runde ${b.from} bis ${tipRow(b)}`, src: `${b.name} · Runde ${tipRow(b)}` })
+  return out
 }
+const topicOf = (text) => (text.includes(': ') ? text.split(': ')[0] : null)
 $('#merge').addEventListener('click', (e) => {
-  const t = e.target.closest('button'); if (!t) return
-  if (t.dataset.item != null) { draft.items[t.dataset.item].on = t.dataset.on === '1'; renderMerge() }
-  else if (t.dataset.pick) { draft.conflict.pick = t.dataset.pick; renderMerge() }
-  else if (t.hasAttribute('data-merge-close')) closeMerge()
-  else if (t.hasAttribute('data-merge-apply')) applyMerge()
+  if (e.target === e.currentTarget || e.target.closest('#merge-close')) return closeMerge()
+  const opt = e.target.closest('[data-detail]'); if (opt) return setDetail(opt.dataset.detail)
+  if (e.target.closest('#merge-go')) applyMerge()
+})
+$('#merge-detail').addEventListener('keydown', (e) => {
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return
+  e.preventDefault()
+  const levels = Object.keys(DETAIL)
+  setDetail(levels[(levels.indexOf(draft.level) + d + levels.length) % levels.length])
+  $('#merge-detail [aria-checked="true"]').focus()
 })
 const MERGE_MS = 450
 function pulse(b) {
@@ -860,34 +771,33 @@ function dockCard(card, target, shift) {
   setTimeout(() => ghost.remove(), MERGE_MS)
 }
 function applyMerge() {
-  const { b, items, conflict } = draft
-  const parent = draft.into
-  const fresh = items.filter((i) => i.on).map((i) => ({ kind: i.kind, text: i.text.replace(/<del>.*?<\/del> → /, ''), src: i.src, fresh: true }))
-  if (conflict?.pick) {
-    const v = { main: conflict.main, branch: conflict.branch, both: `${conflict.branch} (Alternative: ${conflict.main})` }[conflict.pick]
-    fresh.push({ kind: 'Daten', text: `${conflict.topic}: ${v}`, src: `${b.name} · Konflikt gelöst`, fresh: true })
-  }
-  stateEntries.forEach((e) => (e.fresh = false)); stateEntries.push(...fresh)
-  if (isEmptyBranch(parent)) parent.notes = [`${b.name} ist gemergt`] // statt des Platzhalters, wie bei „Layout ist gemergt“
-  parent.to += 1
+  const { b, into: parent } = draft
+  const fresh = mergeEntries().map(({ replaces, ...e }) => {
+    const old = replaces ? stateEntries.findIndex((x) => topicOf(x.text) === replaces) : -1
+    if (old >= 0) stateEntries.splice(old, 1) // neuer überschreibt älter
+    return { ...e, fresh: Date.now() }
+  })
+  stateEntries.push(...fresh)
+  parent.notes = [`${b.name} ist gemergt`, ...(parent.notes || []).filter((n) => !isHint(n))].slice(0, 2)
+  parent.to += 1; messages[parent.id].push(M(b.id, b.name, fresh.length)) // der Merge ist im Ziel-Chat eine eigene Runde
   b.state = 'merged'; b.mergeRow = parent.to
   if (parent.id !== b.parent) b.into = parent.id
   delete proposals[b.id]
   // Die Karte gleitet unter ihr Ziel, während die Linie dorthin wächst; am Ende pulsiert das Ziel
   const card = $(`#lane-heads .bcard[data-id="${b.id}"]`)
-  $('#merge').hidden = true; updateToolbar()
+  closeMerge()
   const shift = renderTree({ dur: MERGE_MS })
   dockCard(card, parent, shift)
   reveal(parent, MERGE_MS)
   render()
-  toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} ${fresh.length === 1 ? 'Eintrag' : 'Einträge'} im Projekt-Stand`)
+  toast(`${b.name} in ${parent.name} gemergt · ${entries(fresh.length)} im Projekt-Stand`)
 }
 
 // ---------- Abzweigen ----------
 function openFork(anchor) {
   const f = focusedBranch(); if (!f) return
   const pop = $('#fork-pop')
-  $('#fork-sub').textContent = `Zweigt ab von ${f.name} bei Runde ${f.to} und kennt alles bis dahin.`
+  $('#fork-sub').textContent = `Kennt alles aus ${f.name}${upTo(f.to)}.`
   $('#fork-name').value = freeName('Neuer Branch')
   pop.hidden = false
   // direkt unter dem Button, innerhalb der Fläche
@@ -904,15 +814,15 @@ function sideFor(p) {
   return up < down ? -1 : 1
 }
 // Gleichnamige Branches sind im Baum und in „X in Y gemergt“ nicht zu unterscheiden: „Neuer Branch 2“
-function freeName(name) {
+function freeName(name, self) {
   let n = name
-  for (let k = 2; branches.some((b) => b.name === n); k++) n = `${name} ${k}`
+  for (let k = 2; branches.some((b) => b !== self && b.name === n); k++) n = `${name} ${k}`
   return n
 }
 function doFork() {
   const f = focusedBranch(); const name = freeName($('#fork-name').value.trim() || 'Neuer Branch')
   const id = 'b' + branches.length + name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: [KNOWS + f.name + ' bis Runde ' + f.to], pos: f.pos, side: sideFor(f) })
+  branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: [KNOWS + f.name + upTo(f.to)], pos: f.pos, side: sideFor(f) })
   messages[id] = []
   closeFork()
   bornId = id; setTimeout(() => { if (bornId === id) { bornId = null; renderTree({ layout: false }) } }, 400)
@@ -937,6 +847,8 @@ $('#panes').addEventListener('click', (e) => {
   const comp = e.target.closest('.composer')
   if (comp && !e.target.closest('button, textarea')) comp.querySelector('textarea').focus()
   const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.goto) { focus = +t.closest('[data-pane]').dataset.pane; return openBranch(t.dataset.goto) }
+  if (t.dataset.end != null) { const m = t.closest('.pane').querySelector('.messages'); m.scrollTo({ top: m.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return }
   if (t.dataset.dummy) { toast(`${t.dataset.dummy}: im Entwurf nur Attrappe`); return }
   if (t.dataset.footFork != null) { const i = +t.dataset.footFork; focus = i
     const open = () => openFork($(`[data-pane="${i}"] [data-foot-fork]`) || t), wasFull = showTree()
@@ -944,8 +856,7 @@ $('#panes').addEventListener('click', (e) => {
     wasFull ? Promise.allSettled($('#window').getAnimations().map((a) => a.finished)).then(open) : open() // erst aufklappen lassen, dann neben dem Button öffnen
     return }
   if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); if (isEmptyBranch(b)) return emptyHint(b); showTree(); startPick(b); return }
-  if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen') }
-  else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
+  if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
     // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
@@ -963,19 +874,33 @@ $('#panes').addEventListener('click', (e) => {
     if (!list.length) return toast('Alle Chats sind schon offen')
     openMenu(t, list.map((o) => [`<span class="switch-name">${esc(o.name)}</span>${o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`, () => { focus = +t.dataset.splitPick; openBranch(o.id, true) }]))
   }
+  else if (t.dataset.model != null) {
+    if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
+    const b = byId(panes[+t.dataset.model].id)
+    const pick = (key, cur, val, label) => [`<span class="switch-check">${val === cur ? icon('check') : ''}</span><span class="switch-name">${label}</span>`, () => { b[key] = val; renderPanes(); save() }]
+    openMenu(t, [...Object.entries(MODELS).map(([v, l]) => pick('model', modelOf(b), v, l)), '-', ...Object.entries(EFFORTS).map(([v, [l]]) => pick('effort', effortOf(b), v, `Aufwand ${l.toLowerCase()}`))])
+  }
   else if (t.dataset.full != null) toggleFull()
 })
+// Neuer Name gilt überall, wo der alte stand: Karte, Hinweise anderer Karten, Quellen im Projekt-Stand
+function renameBranch(b, name) {
+  const old = b.name; b.name = freeName(name, b)
+  if (b.task === old) b.task = b.name
+  const note = (n) => (n === `${old} ist gemergt` ? `${b.name} ist gemergt` : n === KNOWS + old || n.startsWith(KNOWS + old + ' bis ') ? KNOWS + b.name + n.slice((KNOWS + old).length) : n)
+  branches.forEach((o) => { if (o.notes) o.notes = o.notes.map(note) })
+  for (const e of [...stateEntries, ...Object.values(proposals).flatMap((p) => p.items)]) if (e.src.startsWith(old + ' · ')) e.src = b.name + e.src.slice(old.length)
+}
 // Umbenennen direkt im Pane-Kopf: Enter übernimmt, Esc bricht ab
 function startRename(i) {
   const b = byId(panes[i]?.id); const span = $(`[data-pane="${i}"] .pane-head .title`); if (!b || !span) return
-  const input = Object.assign(document.createElement('input'), { className: 'title-input', value: b.name })
+  const input = Object.assign(document.createElement('input'), { className: 'title-input', value: b.name, maxLength: 60 })
   input.setAttribute('aria-label', 'Name des Branches')
   span.replaceWith(input); input.select()
   let done = false
   const finish = (ok) => {
     if (done) return; done = true
     const n = input.value.trim()
-    if (ok && n && n !== b.name) { b.name = n; render() } else renderPanes()
+    if (ok && n && n !== b.name) { renameBranch(b, n); render() } else renderPanes()
   }
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') { e.stopPropagation(); finish(false) } })
   input.addEventListener('blur', () => finish(true))
@@ -986,73 +911,96 @@ $('#panes').addEventListener('dblclick', (e) => {
   if (panes[i].type === 'chat') startRename(i)
 })
 // Pane-Breite ändert sich (Leisten, Griff, Projektwechsel): Composer-Höhe neu messen
-new ResizeObserver(() => $('#panes').querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))).observe($('#panes'))
+new ResizeObserver(() => {
+  $('#panes').querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))
+  $('#panes').querySelectorAll('.messages').forEach(markEnd)
+}).observe($('#panes'))
 $('#panes').addEventListener('input', (e) => {
   const ta = e.target; if (!ta.matches('.composer textarea')) return
   drafts[ta.form.dataset.id] = ta.value
   ta.form.querySelector('.send').disabled = !ta.value.trim()
-  autosize(ta)
+  autosize(ta); save()
 })
 $('#panes').addEventListener('submit', (e) => {
   e.preventDefault()
-  const form = e.target; const ta = form.querySelector('textarea'); const text = ta.value.trim(); if (!text) return
-  const b = byId(panes[+form.dataset.send].id)
-  drafts[b.id] = ''
-  const list = form.closest('.pane').querySelector('.messages'); list.scrollTop = list.scrollHeight // eigene Nachricht immer sichtbar
-  messages[b.id].push(U(text), { r: 'claude', t: '<p>…</p>', typing: true })
-  b.notes = ['Zuletzt: ' + (text.length > 34 ? text.slice(0, 33) + '…' : text), ...(b.notes || [])].slice(0, 2)
+  const form = e.target, text = form.querySelector('textarea').value.trim(); if (!text) return
+  // Alles festhalten, was die Antwort braucht: bis sie kommt, kann ein anderes Projekt offen sein
+  const b = byId(form.dataset.id), d = { messages, proposals, stateEntries }, list = messages[b.id]
+  const wait = { r: 'claude', t: '<p>…</p>', typing: true }
+  delete drafts[b.id]
+  const box = form.closest('.pane').querySelector('.messages'); box.scrollTop = box.scrollHeight // eigene Nachricht immer sichtbar
+  list.push(U(text), wait)
   b.to += 1
+  const r = b.to, rest = (b.notes || []).filter((n) => !n.startsWith(LAST) && n !== NOTHING)
+  if (/^Neuer Branch( \d+)?$/.test(b.task)) { b.task = clip(text, 40); b.notes = rest } // eigener Name bleibt auf der Karte stehen, nur der vorgeschlagene weicht dem Thema
+  else b.notes = [LAST + clip(text, 36), ...rest].slice(0, 2)
   render()
-  const short = text.length > 40 ? text.slice(0, 39) + '…' : text
-  if (b.task === b.name || b.task === 'Neues Projekt' || !b.task) b.task = short
   setTimeout(() => {
-    messages[b.id].pop()
-    const r = mockReply(text, b)
-    messages[b.id].push(C(r.html, [[r.type, `${r.kind} · ${r.label}`]]))
-    if (b.state !== 'main') {
-      const p = proposals[b.id] || (proposals[b.id] = { items: [] })
-      p.items.push({ type: r.type, kind: r.kind, text: esc(short), src: `${b.name} · Runde ${b.to}` })
-    } else {
-      stateEntries.forEach((e) => (e.fresh = false))
-      stateEntries.push({ kind: r.kind, text: esc(short), src: `Main · Runde ${b.to}`, fresh: true })
+    const a = mockReply(text, b, d.stateEntries, list.filter((m) => m.r === 'claude').length - 1)
+    list[list.indexOf(wait)] = C(a.text, a.kind ? [[a.type, `${a.kind} · ${clip(text, 24)}`]] : undefined)
+    if (a.kind) {
+      const entry = { kind: a.kind, text: esc(clip(text, 60)), src: `${b.name} · Runde ${r}` }
+      if (b.state !== 'main') (d.proposals[b.id] ||= { items: [] }).items.push({ type: a.type, ...entry })
+      else {
+        const old = a.type === 'changed' ? d.stateEntries.findIndex((x) => topicOf(x.text) === topicOf(entry.text)) : -1
+        if (old >= 0) d.stateEntries.splice(old, 1) // neuer überschreibt älter
+        d.stateEntries.push({ ...entry, fresh: Date.now() })
+      }
     }
-    render()
+    if (d.messages === messages) render(); else save()
   }, 900)
 })
 $('#panes').addEventListener('keydown', (e) => {
-  if (e.target.matches('textarea') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit() }
+  if (e.target.matches('textarea') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit() }
 })
 
-// Attrappen-Antwort: plausibel, ohne KI. Später ersetzt durch lokales Claude Code
-function mockReply(text, b) {
-  const q = /\?\s*$/.test(text), lower = text.toLowerCase()
-  const kind = /nimm|entscheid|passt|ja,|machen wir|festleg/.test(lower) ? 'Entscheidung' : /\d/.test(text) ? 'Daten' : 'Ergebnis'
-  const label = text.split(/\s+/).slice(0, 3).join(' ').replace(/[.,!?:]+$/, '')
-  const where = b.state === 'main' ? 'in den Projekt-Stand' : `beim Merge in ${byId(b.parent)?.name || 'Main'}`
-  const html = q
-    ? `<p>Kurz gesagt: Das hängt davon ab, was in ${esc(b.state === 'main' ? 'Main' : b.name)} schon feststeht. Ich würde mit der einfachsten Variante anfangen und sie im nächsten Schritt prüfen.</p><p>Soll ich das so ${where === 'in den Projekt-Stand' ? 'festhalten' : 'vormerken'}?</p>`
-    : kind === 'Entscheidung'
-      ? `<p>Notiert. Die Entscheidung geht ${where}.</p>`
-      : `<p>Erledigt. Hier ist ein erster Entwurf zu „${esc(label)}“:</p><ol><li>Kern in einem Satz</li><li>Drei Punkte zur Ausarbeitung</li><li>Offene Frage für die nächste Runde</li></ol><p>Das Ergebnis geht ${where}.</p>`
-  return { html, kind, label, type: b.state === 'main' ? 'new' : kind === 'Daten' ? 'changed' : 'new' }
+// Attrappen-Antwort aus den Textbausteinen in data.js. Eine Frage legt nichts fest, also auch kein Eintrag.
+function mockReply(text, b, state, n) {
+  const kind = /\?\s*$/.test(text) ? null : /nimm|entscheid|passt|ja,|machen wir|festleg/i.test(text) ? 'Entscheidung' : /\d/.test(text) ? 'Daten' : 'Ergebnis'
+  const set = REPLIES[!kind ? 'frage' : kind === 'Entscheidung' ? 'entscheidung' : 'ergebnis'], topic = topicOf(esc(text))
+  const known = kind && topic && state.find((e) => topicOf(e.text) === topic) // „Kontakt: …“ ersetzt den Eintrag mit demselben Thema
+  return {
+    kind: known ? known.kind : kind, text: set[n % set.length](clip(text, 48), b.name, b.state === 'main' ? 'in den Projekt-Stand' : 'beim Merge in den Projekt-Stand'),
+    type: known ? 'changed' : 'new',
+  }
 }
 
 // ---------- Speichern im Browser ----------
-const KEY = 'branch-ai-draft-v1'
+const KEY = 'branch-ai-draft-v2', OLD_KEY = 'branch-ai-draft-v1'
 let saveTimer = null // gesetzt, solange eine Änderung noch nicht gespeichert ist
-function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 200) }
+// Offene Chats gehören zum Projekt: beim Zurückkehren stehen dieselben nebeneinander
+function keepView() { const d = DATA[projects[activeProject]?.name]; if (d?.messages === messages) d.view = { panes: panes.map((p) => ({ type: 'chat', id: p.id })), focus } }
+function save() { keepView(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 200) }
+function snapshot() {
+  const s = JSON.parse(JSON.stringify({ DATA, projects, activeProject, fs }))
+  for (const d of Object.values(s.DATA)) for (const id in d.messages) d.messages[id] = d.messages[id].filter((m) => !m.typing)
+  return s
+}
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = null
-  const clean = JSON.parse(JSON.stringify(DATA)); Object.values(clean).forEach((d) => Object.values(d.messages).forEach((list) => list.forEach((m, i) => m.typing && list.splice(i, 1))))
-  localStorage.setItem(KEY, JSON.stringify({ DATA: clean, projects, activeProject }))
+  try { localStorage.setItem(KEY, JSON.stringify(snapshot())) } catch {} // Speicher voll oder gesperrt: weiterarbeiten
+}
+function applyState(s) {
+  Object.keys(DATA).forEach((k) => delete DATA[k]); Object.assign(DATA, s.DATA); Object.assign(fs, s.fs)
+  projects.splice(0, projects.length, ...s.projects); activeProject = Math.max(0, Math.min(s.activeProject || 0, projects.length - 1))
 }
 function restore() {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY)); if (!s) return
-    Object.keys(DATA).forEach((k) => delete DATA[k]); Object.assign(DATA, s.DATA)
-    projects.splice(0, projects.length, ...s.projects); activeProject = Math.min(s.activeProject || 0, projects.length - 1)
+    const s = JSON.parse(localStorage.getItem(KEY)); if (s) return applyState(s)
+    // Stand von vor den langen Beispieltexten (18.12.2026): eigene Projekte mitnehmen, die Beispiele neu. Der alte Stand bleibt liegen.
+    const old = JSON.parse(localStorage.getItem(OLD_KEY)); if (!old) return
+    for (const p of old.projects) if (!EXAMPLES.includes(p.name)) { projects.push(p); if (old.DATA[p.name]) DATA[p.name] = old.DATA[p.name] }
   } catch { localStorage.removeItem(KEY) }
 }
+// Beispiele wieder wie am Anfang: Chats, Branches, Merges, Projekt-Stand. Eigene Projekte bleiben. Lässt sich im Hinweis zurücknehmen.
+function resetExamples(names) {
+  const before = snapshot(), fresh = JSON.parse(DEFAULTS), here = projects[activeProject].name
+  names.forEach((n) => { DATA[n] = fresh[n]; if (!projects.some((p) => p.name === n)) projects.splice(EXAMPLES.indexOf(n), 0, { name: n, full: true }) })
+  activeProject = projects.findIndex((p) => p.name === here)
+  showProject()
+  toast(names.length === 1 ? `„${names[0]}“ ist wieder im Ausgangszustand` : 'Alle Beispiele sind wieder im Ausgangszustand', ['Rückgängig', () => { applyState(before); showProject() }], 10000)
+}
+function showProject() { const p = projects[activeProject]; if (p.full && DATA[p.name]) loadProject(p.name); else renderTabs(); save() }
 // Nach dem automatischen Neuladen dieselben Chats wieder öffnen
 const VIEW_KEY = 'branch-ai-view'
 function restoreView() {
@@ -1063,13 +1011,12 @@ function restoreView() {
     if (v.full) toggleFull(true)
   } catch {}
 }
-function resetDemo() { localStorage.removeItem(KEY); location.reload() }
 
 // ---------- Neues Projekt: erster Chat ----------
 function startProject(name) {
   DATA[name] = {
     open: 'main',
-    branches: [{ id: 'main', name: 'Main', parent: null, from: 1, to: 1, state: 'main', checkpoint: 99, pos: 280, task: 'Neues Projekt', notes: ['Noch keine Einträge'] }],
+    branches: [{ id: 'main', name: 'Main', parent: null, from: 1, to: 0, state: 'main', pos: 280, task: name, notes: [NOTHING] }],
     messages: { main: [] }, stateEntries: [], proposals: {},
   }
   const p = projects.find((x) => x.name === name); if (p) p.full = true
@@ -1083,7 +1030,7 @@ $('#start-chat').onclick = () => startProject(projects[activeProject].name)
 $('#open-state').addEventListener('click', () => { stateShown = !stateShown; renderSidebar() })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
-  if (!e.target.closest('#menu, [data-split-pick], [data-switch]')) closeMenu()
+  if (!e.target.closest('#menu, [data-split-pick], [data-switch], [data-model]')) closeMenu()
 })
 // Beim Drücken schließen, nicht beim Klick: Das Popover kann unter dem Zeiger aufgehen, dann zählte schon das Loslassen als Klick daneben
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#fork-pop, [data-foot-fork]')) closeFork() })
@@ -1104,28 +1051,31 @@ function setMode(mode) {
 }
 darkQuery.addEventListener('change', () => modePref === 'system' && setMode('system'))
 
-// Einstellungen: Seite über der App, links Bereiche, rechts Optionen. Nur Erscheinungsbild und Demo wirken, der Rest ist Attrappe.
+// Einstellungen: Seite über der App, links Bereiche, rechts Optionen.
 let settingsTab = 'general'
 const SETTINGS = {
   general: ['Allgemein', 'settings'],
   model: ['Modell', 'monitor'],
-  data: ['Daten', 'folder'],
+  data: ['Beispieldaten', 'reset'],
 }
-const seg = (key, cur, opts) => `<div class="segmented" role="radiogroup" data-set="${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-val="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`
+const seg = (key, cur, opts) => `<div class="segmented" role="radiogroup" data-set="${key}">${opts.map(([v, l, off]) => `<button type="button" role="radio" data-val="${v}" aria-checked="${v === cur}"${off ? ' disabled' : ''}>${l}</button>`).join('')}</div>`
 const row = (title, sub, control) => `<div class="set-row"><div class="set-text"><div class="set-title">${title}</div>${sub ? `<div class="set-sub">${sub}</div>` : ''}</div>${control}</div>`
+const resetBtn = (what, off) => `<button class="btn btn-secondary${off ? '' : ' danger-text'}" type="button" data-set-reset="${what}"${off ? ' disabled' : ''}>Zurücksetzen …</button>`
 function renderSettings() {
+  const here = projects[activeProject].name, example = EXAMPLES.includes(here)
   $('#settings-nav').innerHTML = Object.entries(SETTINGS).map(([k, [n, i]]) => `<button class="place${k === settingsTab ? ' is-active' : ''}" data-set-tab="${k}">${icon(i)}<span>${n}</span></button>`).join('')
   $('#settings-heading').textContent = SETTINGS[settingsTab][0]
   $('#settings-body').innerHTML = {
     general: row('Erscheinungsbild', 'System folgt der Einstellung von macOS.', seg('mode', modePref, [['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']]))
-      + row('Sprache', null, seg('lang', 'de', [['de', 'Deutsch'], ['en', 'English']])),
-    model: row('Standardmodell', 'Gilt für neue Chats.', seg('model', 'opus', [['opus', 'Opus 5.5'], ['sonnet', 'Sonnet 5.5'], ['haiku', 'Haiku 5.5']]))
-      + row('Aufwand', 'Mehr Aufwand denkt länger nach.', seg('effort', 'high', [['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch']])),
-    data: row('Demo zurücksetzen', 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', '<button class="btn btn-secondary danger-text" type="button" data-set-reset>Zurücksetzen …</button>'),
+      + row('Sprache', 'Den Entwurf gibt es bisher nur auf Deutsch.', seg('lang', 'de', [['de', 'Deutsch'], ['en', 'English', true]])),
+    model: row('Standardmodell', 'Gilt für alle Chats, in denen du nichts anderes gewählt hast.', seg('model', prefs.model, Object.entries(MODELS)))
+      + row('Aufwand', 'Mehr Aufwand denkt länger nach.', seg('effort', prefs.effort, Object.entries(EFFORTS).map(([v, [l]]) => [v, l]))),
+    data: row(example ? `„${esc(here)}“ zurücksetzen` : 'Dieses Projekt zurücksetzen', example ? 'Holt die ursprünglichen Chats, Branches und den Projekt-Stand zurück.' : `Geht nur bei den drei Beispielen. „${esc(here)}“ ist dein eigenes Projekt.`, resetBtn('one', !example))
+      + row('Alle Beispiele zurücksetzen', 'Alle drei Beispielprojekte wie am Anfang, auch geschlossene. Eigene Projekte bleiben.', resetBtn('all')),
   }[settingsTab]
 }
-function openSettings() { closeOverlays(); hideTip(); $('#settings').hidden = false; renderSettings(); $('#settings-nav .is-active')?.focus() }
-const closeSettings = () => { $('#settings').hidden = true; $('#open-settings').focus() }
+function openSettings() { closeOverlays(); hideTip(); openScrim('#settings'); renderSettings(); $('#settings-nav .is-active')?.focus() }
+const closeSettings = () => closeScrim('#settings')
 $('#open-settings').onclick = openSettings
 $('#settings-close').onclick = closeSettings
 $('#settings').addEventListener('click', (e) => {
@@ -1135,26 +1085,29 @@ $('#settings').addEventListener('click', (e) => {
   if (opt) {
     const key = opt.closest('[data-set]').dataset.set
     if (key === 'mode') setMode(opt.dataset.val)
-    else { opt.parentElement.querySelectorAll('[data-val]').forEach((b) => b.setAttribute('aria-checked', b === opt)); return toast('Im Entwurf nur Attrappe') }
-    return renderSettings()
+    else if (key in prefs) setPref(key, opt.dataset.val)
+    renderSettings()
+    return $(`[data-set="${key}"] [aria-checked="true"]`)?.focus()
   }
-  if (e.target.closest('[data-set-reset]')) {
-    $('#settings').hidden = true
-    confirmDialog({ title: 'Demo zurücksetzen?', text: 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', ok: 'Zurücksetzen' }).then((ok) => ok && resetDemo())
-  }
+  const reset = e.target.closest('[data-set-reset]'); if (!reset) return
+  const names = reset.dataset.setReset === 'one' ? [projects[activeProject].name] : EXAMPLES
+  confirmDialog({
+    title: names.length === 1 ? `„${names[0]}“ zurücksetzen?` : 'Alle Beispiele zurücksetzen?',
+    text: `Alles, was du dort geschrieben, abgezweigt und gemergt hast, wird durch die ursprünglichen Beispiel-Chats ersetzt.${names.length === 1 ? '' : ' Eigene Projekte bleiben.'}`,
+    ok: 'Zurücksetzen',
+  }).then((ok) => { if (ok) { closeSettings(); resetExamples(names) } })
 })
 document.addEventListener('keydown', (e) => {
   if (!$('#dialog').hidden) return
   if (!$('#finder').hidden) return finderKey(e)
+  if (!$('#merge').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeMerge() } return }
   if (!$('#settings').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeSettings() } return }
   if (e.metaKey && e.key === ',') { e.preventDefault(); return openSettings() }
-  if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return }
-  if (e.metaKey && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleRight() : toggleLeft() }
-  else if (e.metaKey && e.code === 'KeyO') { e.preventDefault(); openFinder() }
-  else if (e.metaKey && e.key === '0') { e.preventDefault(); fit() }
-  else if (e.metaKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCenter(1.2) }
-  else if (e.metaKey && e.key === '-') { e.preventDefault(); zoomCenter(1 / 1.2) }
-  else if (e.key === 'Escape') { closeOverlays(); closeMerge() }
+  const run = e.metaKey && (e.code === 'KeyB' ? (e.altKey ? toggleRight : toggleLeft) : e.code === 'KeyO' ? openFinder
+    : e.key === '0' ? () => fit({ animate: true }) : e.key === '=' || e.key === '+' ? () => zoomCenter(1.2) : e.key === '-' ? () => zoomCenter(1 / 1.2) : null)
+  if (run) { e.preventDefault(); return run() }
+  if (e.key !== 'Escape') return
+  if (e.target.matches('input, textarea')) e.target.blur(); else closeOverlays()
 })
 
 // Pane-Breite ziehen; Doppelklick setzt die Breite zurück
@@ -1216,9 +1169,10 @@ function renderTabs() {
 }
 function activateProject(k) {
   save()
-  const changed = k !== activeProject; activeProject = k; closeOverlays(); $('#merge').hidden = true; updateToolbar()
+  const changed = k !== activeProject; activeProject = k; closeOverlays(); closeMerge(); updateToolbar()
   if (!projects[k].full) showTree() // „Ersten Chat starten“ steht auf der Baumfläche, im Vollbild wäre es unsichtbar
   if (changed && projects[k].full) loadProject(projects[k].name); else renderTabs()
+  $('.tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 $('#tabs').addEventListener('click', (e) => {
   const close = e.target.closest('[data-tab-close]')
@@ -1228,7 +1182,7 @@ $('#tabs').addEventListener('click', (e) => {
     projects.splice(k, 1)
     if (k === activeProject) { activeProject = -1; return activateProject(Math.max(0, k - 1)) }
     if (activeProject > k) activeProject--
-    return renderTabs()
+    renderTabs(); return save()
   }
   const tab = e.target.closest('[data-tab]'); if (tab) activateProject(+tab.dataset.tab)
 })
@@ -1249,15 +1203,16 @@ function renderFinder() {
   $('#finder-places').innerHTML = places.map(([n, i]) => `<button class="place${n === root ? ' is-active' : ''}" data-place="${n}">${icon(i)}<span>${n}</span></button>`).join('')
   $('#finder-path').innerHTML = fPath.split('/').map((p) => `<span>${esc(p)}</span>`).join(icon('chevron-right'))
   $('#finder-back').disabled = !fPath.includes('/')
+  $('#finder-open').disabled = !fSel
   const items = fs[fPath] || []
   $('#finder-list').innerHTML = items.length ? items.map(([n, d]) => {
     return `<button class="frow${fSel === n ? ' is-selected' : ''}" data-f="${esc(n)}"><span class="fname">${icon('folder')}<b>${esc(n)}</b></span></button>`
   }).join('') : '<div class="finder-empty">Ordner ist leer</div>'
 }
-function openFinder() { closeOverlays(); fSel = null; $('#finder').hidden = false; renderFinder() }
-const closeFinder = () => ($('#finder').hidden = true)
+function openFinder() { closeOverlays(); hideTip(); fSel = null; openScrim('#finder'); renderFinder(); $('#finder .finder').focus() }
+const closeFinder = () => closeScrim('#finder')
 function finderOpen() {
-  const name = fSel || fPath.split('/').pop()
+  const name = fSel; if (!name) return
   const k = projects.findIndex((p) => p.name === name)
   closeFinder()
   if (k >= 0) return activateProject(k)
@@ -1267,7 +1222,7 @@ function finderOpen() {
 function finderNew() {
   const items = fs[fPath] || (fs[fPath] = [])
   const row = document.createElement('div'); row.className = 'frow is-selected'
-  row.innerHTML = `<span class="fname">${icon('folder')}<input value="Neuer Ordner" aria-label="Ordnername"></span>`
+  row.innerHTML = `<span class="fname">${icon('folder')}<input value="Neuer Ordner" maxlength="60" aria-label="Ordnername"></span>`
   $('#finder-list').querySelector('.finder-empty')?.remove()
   $('#finder-list').prepend(row)
   const input = row.querySelector('input'); input.select()
@@ -1277,14 +1232,14 @@ function finderNew() {
     done = true
     let name = input.value.trim() || 'Neuer Ordner', n = 2
     while (items.some(([x]) => x === name)) name = `${input.value.trim() || 'Neuer Ordner'} ${n++}`
-    items.unshift([name, 'Jetzt']); fSel = name; renderFinder()
+    items.unshift([name, 'Jetzt']); fSel = name; renderFinder(); save()
   }
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); if (e.key === 'Escape') renderFinder() })
   input.addEventListener('blur', commit)
 }
 function finderKey(e) {
   if (e.key === 'Escape') closeFinder()
-  else if (e.key === 'Enter' && !e.target.matches('input')) finderOpen()
+  else if (e.key === 'Enter' && fSel && !e.target.matches('input, button:not(.frow)')) { e.preventDefault(); finderOpen() }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     const names = (fs[fPath] || []).map(([n]) => n); if (!names.length) return
@@ -1305,7 +1260,9 @@ $('#finder').addEventListener('click', (e) => {
 })
 $('#finder').addEventListener('dblclick', (e) => {
   const row = e.target.closest('[data-f]'); if (!row) return
-  fPath += '/' + row.dataset.f; fSel = null; renderFinder()
+  const sub = fPath + '/' + row.dataset.f
+  if (!fs[sub]) { fSel = row.dataset.f; return finderOpen() } // ohne Unterordner: Doppelklick öffnet ihn als Projekt
+  fPath = sub; fSel = null; renderFinder()
 })
 
 // ---------- Start ----------
@@ -1321,8 +1278,7 @@ if (location.hash.includes('merge')) openMerge()
 // Maßgeblich ist die Nummer ?v= in index.html. Offene Chats und Vollbild bleiben, Angefangenes wird nie verworfen.
 const versionIn = (html) => html.match(/app\.js\?v=(\d+)/)?.[1]
 const VERSION = versionIn(document.documentElement.innerHTML)
-const isBusy = () => drag || picking || !$('#merge').hidden || !$('#fork-pop').hidden || !$('#finder').hidden || $('.title-input')
-  || Object.values(drafts).some((d) => d?.trim()) || Object.values(messages).some((list) => list.some((m) => m.typing))
+const isBusy = () => drag || picking || scrimOpen() || !$('#fork-pop').hidden || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
 function reloadNow() {
   if (saveTimer) saveNow() // nur Ungespeichertes: ein alter Tab soll den Stand eines neueren nicht überschreiben
   sessionStorage.setItem(VIEW_KEY, JSON.stringify({ activeProject, panes, focus, full: $('#window').classList.contains('chat-full') }))

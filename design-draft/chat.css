@@ -27,9 +27,25 @@
   color: var(--text-primary);
   margin-bottom: calc(var(--chat-reply-gap) - var(--chat-item-gap));
 }
-.msg.claude p + p, .msg.claude ol + p, .msg.claude p + ol { margin-top: .75em; }
-.msg.claude ol { margin: .75em 0 0; padding-left: 1.4em; }
-.msg.claude li + li { margin-top: .25em; }
+.msg { overflow-wrap: anywhere; }
+.msg.user { white-space: pre-wrap; }
+.msg.claude > * { margin: 0; }
+.msg.claude > * + * { margin-top: .75em; }
+.msg.claude ol, .msg.claude ul { padding-left: 1.4em; }
+.msg.claude li + li { margin-top: .3em; }
+.msg.claude strong { font-weight: 600; }
+.msg.claude h4 { font-size: 1em; font-weight: 600; }
+.msg.claude > * + h4 { margin-top: 1.25em; }
+.msg.claude > h4 + * { margin-top: .4em; }
+.msg.claude blockquote { padding: 2px 0 2px var(--pad-lg); border-left: 2px solid var(--border-strong); color: var(--text-secondary); }
+.msg.claude > blockquote + blockquote { margin-top: 0; padding-top: .75em; }
+.msg.claude .table { overflow-x: auto; scrollbar-width: thin; font-family: var(--font-ui); font-size: var(--size-body); line-height: var(--lh-body); }
+.msg.claude table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.msg.claude th, .msg.claude td { padding: var(--pad-sm) var(--pad-lg) var(--pad-sm) 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: normal; }
+.msg.claude th { font-weight: var(--weight-medium); color: var(--text-muted); font-size: var(--size-footnote); }
+.msg.claude tr > :last-child { padding-right: 0; }
+.msg.claude tbody tr:last-child td { border-bottom: 0; }
+.msg.claude > .results { margin-top: var(--gap-md); }
 .results { display: flex; flex-wrap: wrap; gap: var(--gap-xs); margin-top: var(--gap-sm); font-family: var(--font-ui); }
 
 .composer {
@@ -53,3 +69,25 @@
 }
 .send:hover { background: var(--fill-brand-hover); }
 .send .icon { stroke-width: 2; }
+
+/* Merge als eigene Runde im Ziel-Chat; Klick öffnet den gemergten Chat */
+.merge-note {
+  align-self: center; flex: none; max-width: 100%; height: 24px; padding: 0 var(--pad-lg);
+  display: inline-flex; align-items: center; gap: var(--gap-xs);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--branch-merged) 10%, transparent); color: var(--branch-merged);
+  font-size: var(--size-footnote); font-weight: var(--weight-medium); white-space: nowrap;
+}
+.merge-note:hover { background: color-mix(in srgb, var(--branch-merged) 16%, transparent); }
+.merge-note .icon { width: 12px; height: 12px; }
+.merge-note span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Lange Chats: Knopf zum Ende, sobald man hochgescrollt hat */
+.to-end { position: relative; flex: none; height: 0; }
+.to-end .icon-btn {
+  position: absolute; left: 50%; bottom: var(--gap-md); width: 28px; height: 28px; margin-left: -14px;
+  border-radius: var(--radius-full); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+  opacity: 0; visibility: hidden; transition: opacity var(--dur-base) ease, visibility var(--dur-base);
+}
+.to-end.is-on .icon-btn { opacity: 1; visibility: visible; }
+.to-end .icon-btn:hover { background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-md); }

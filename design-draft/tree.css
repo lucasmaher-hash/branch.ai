@@ -34,9 +34,11 @@
 
 .lane .spine, .lane .edge { stroke: var(--c); stroke-width: 1.5; fill: none; stroke-linecap: round; }
 
-.lane .arrow { stroke: var(--c); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .lane .node { fill: var(--bg-canvas); stroke: var(--c); stroke-width: 1.5; }
 .lane .node.start { fill: var(--c); }
+/* Trefferfläche größer als der Punkt; beim Hovern füllt er sich */
+.lane .node-hit { fill: transparent; }
+.lane .node:has(+ .node-hit:hover), .lane .checkpoint:has(+ .node-hit:hover) { fill: var(--c); }
 .lane .node.merge-commit { fill: var(--branch-merged); stroke: var(--branch-merged); }
 .lane .head { fill: var(--c); }
 .lane .halo { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: .25; }
@@ -45,14 +47,14 @@
 
 /* Tooltip */
 .tip {
-  position: absolute; z-index: 3;
+  position: fixed; z-index: var(--z-tooltip); max-width: 260px;
   display: flex; flex-direction: column; gap: 2px;
   padding: var(--pad-sm) var(--pad-md);
   border-radius: var(--radius);
   background: var(--ink-000); color: var(--cream-100);
   font-size: var(--size-footnote); line-height: var(--lh-footnote);
   box-shadow: var(--shadow-popover);
-  white-space: nowrap; pointer-events: none;
+  pointer-events: none;
 }
 .tip strong { font-weight: var(--weight-semibold); }
 .tip span { opacity: .75; }

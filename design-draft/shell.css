@@ -1,6 +1,6 @@
 /* Rahmen wie Figma: feste Projektleiste oben, linke und rechte Leiste ein- und ausklappbar */
 
-body { display: flex; flex-direction: column; height: 100vh; min-width: 1024px; min-height: 680px; }
+body { display: flex; flex-direction: column; height: 100vh; min-width: 720px; min-height: 480px; }
 
 /* ---------- Obere Leiste: Projekte als Tabs ---------- */
 .topbar {
@@ -10,11 +10,12 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 1024px; 
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border);
 }
+.topbar > .icon-btn { flex: none; }
 .tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: var(--gap-xs); }
 .tab {
-  height: 28px; max-width: 220px; flex: none;
+  position: relative; height: 28px; max-width: 220px; flex: none;
   display: inline-flex; align-items: center; gap: var(--gap-xs);
-  padding: 0 var(--pad-xs) 0 var(--pad-md);
+  padding: 0 22px; /* beidseitig gleich, das X liegt rechts darin: Tabs springen beim Wechseln nicht */
   border-radius: var(--radius);
   color: var(--text-secondary); white-space: nowrap;
   transition: background var(--dur-fast) var(--ease-out);
@@ -23,7 +24,7 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 1024px; 
 .tab-name { overflow: hidden; text-overflow: ellipsis; }
 .tab:hover { background: var(--bg-hover); color: var(--text-primary); }
 .tab.is-active { background: var(--bg-surface); color: var(--text-primary); font-weight: var(--weight-medium); box-shadow: var(--shadow-panel); }
-.tab-close { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; color: var(--text-muted); visibility: hidden; }
+.tab-close { position: absolute; right: 3px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; color: var(--text-muted); visibility: hidden; }
 .tab-close .icon { width: 12px; height: 12px; }
 .tab:hover .tab-close, .tab.is-active .tab-close { visibility: visible; }
 .tab-close:hover { background: var(--alpha-1); color: var(--text-primary); }
@@ -75,7 +76,8 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 1024px; 
 .finder {
   width: 720px; height: 460px;
   display: grid; grid-template-columns: 180px 1fr;
-  border-radius: 12px; overflow: hidden;
+  max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  border-radius: 12px; overflow: hidden; outline: none;
   background: var(--bg-page);
   box-shadow: 0 0 0 1px var(--border), 0 24px 64px #00000038, 0 4px 12px #0000001f;
   animation: sheet-in var(--dur-base) var(--ease-out);
