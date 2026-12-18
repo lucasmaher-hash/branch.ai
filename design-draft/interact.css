@@ -24,7 +24,6 @@
 .graph { position: absolute; left: 0; top: 48px; }
 .graph .hit { fill: transparent; }
 .lane.is-focus .spine, .lane.is-focus .edge { stroke-width: 2; }
-.lane .node.pending { fill: none; stroke-dasharray: 3 3; }
 .lane [data-tip] { cursor: help; }
 
 .canvas-hint {
@@ -204,9 +203,6 @@
 .btn-primary.is-on { background: var(--fill-primary-hover); }
 .icon-btn.is-on, .btn-ghost.is-on { background: var(--bg-active); color: var(--text-primary); }
 
-/* Baum gleitet weich, wenn er sich an Merge-Sheet oder Fenster anpasst */
-.world.is-animating { transition: transform var(--dur-sheet) var(--ease-snap); }
-@media (prefers-reduced-motion: reduce) { .world.is-animating { transition-duration: var(--dur-snap); } }
 
 /* Abzweigen-Popover sitzt unter seinem Button (Position per JS) */
 .popover { animation: pop-in var(--dur-base) var(--ease-out); transform-origin: top left; }
@@ -347,9 +343,11 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .card-port .icon { width: 14px; height: 14px; }
 .card-port:hover { transform: scale(1.08); }
 
-/* Merge-Auswahl: Fläche dunkler, nur offene Chats in normaler Farbe */
+/* Merge-Auswahl: Fläche dunkler, nur offene Chats in normaler Farbe. Blendet in beide Richtungen weich */
+.canvas { box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0); transition: box-shadow var(--dur-base) ease; }
 .canvas.is-picking { box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, .28); }
-.canvas.is-picking #graph, .canvas.is-picking .bmini { opacity: .25; transition: opacity var(--dur-base) ease; }
+#graph { transition: opacity var(--dur-base) ease; }
+.canvas.is-picking #graph, .canvas.is-picking .bmini { opacity: .25; }
 .world .lane-head.bcard.is-target { cursor: pointer; }
 .world .lane-head.bcard.is-target:hover { box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md); }
 .world .lane-head.bcard.is-source { box-shadow: 0 0 0 1.5px var(--fill-accent), var(--shadow-md); }
@@ -369,6 +367,10 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md);
 }
 .world .lane-head.bcard.is-drop-pulse { animation: drop-pulse 520ms var(--ease-out); }
+/* Neue Karte wächst aus dem Port ihres Eltern-Branches, gemergte Karte gleitet unter ihr Ziel (JS: relayout, dockCard) */
+.world .lane-head.bcard.is-new { animation: card-born var(--dur-sheet) var(--ease-out); }
+@keyframes card-born { from { opacity: 0; scale: .92; } }
+.world .lane-head.bcard.is-docking { z-index: 0; pointer-events: none; transition: none; }
 @keyframes drop-pulse {
   0% { box-shadow: 0 0 0 2px var(--fill-accent), 0 0 0 0 color-mix(in srgb, var(--fill-accent) 40%, transparent); }
   100% { box-shadow: 0 0 0 1.5px var(--fill-accent), 0 0 0 16px color-mix(in srgb, var(--fill-accent) 0%, transparent); }
@@ -493,6 +495,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 /* Chat im Vollbild: Baum und Ziehgriff ausgeblendet, Text mittig in Lesebreite (Lucas, 18.12.2026) */
 .window.chat-full { grid-template-columns: var(--left-w) 0px 0px minmax(0, 1fr); }
 .window.chat-full .stage, .window.chat-full .grip { visibility: hidden; }
+/* Hinweise bleiben im Vollbild sichtbar, über dem Eingabefeld */
+.window.chat-full .toast { visibility: visible; position: fixed; bottom: 120px; }
 .window.chat-full .pane .messages { padding-inline: max(var(--pad-xl), calc((100% - 760px) / 2)); }
 .window.chat-full .pane .composer, .window.chat-full .pane .composer-foot { width: min(760px, calc(100% - 2 * var(--pad-lg))); margin-inline: auto; }
 

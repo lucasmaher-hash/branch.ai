@@ -165,6 +165,7 @@ function loadProject(name) {
   const d = DATA[name]; if (!d) return
   ;({ branches, messages, stateEntries, proposals } = d)
   panes = [{ type: 'chat', id: d.open }]; focus = 0
+  shown = null // anderes Projekt: sofort zeichnen, nicht hinübergleiten
   fitPaneWidth(); render(); fit()
 }
 
@@ -193,58 +194,120 @@ const chipFor = (b) => {
 const hasCard = (b) => !['merged', 'discarded'].includes(b.state)
 const tipRow = (b) => Math.max(b.from, b.to)
 const mergeTarget = (m) => byId(m.into || m.parent)
-const mergeRowsInto = (b) => branches.filter((m) => m.state === 'merged' && mergeTarget(m) === b).map((m) => m.mergeRow)
-const curve = (x1, y1, x2, y2) => { const k = Math.max(24, (x2 - x1) * 0.8); return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
+const mergedInto = (b) => branches.filter((m) => m.state === 'merged' && mergeTarget(m) === b)
+const curve = (x1, y1, x2, y2) => { const dx = x2 - x1, k = dx < 0 ? Math.min(24, -dx) : dx * 0.8; return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
+
+// Eine Uhr für Baum und Kamera: step(e, fertig) läuft je Bild mit ease-out, Rückgabe bricht ab
+function tween(dur, step) {
+  const D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : dur, t0 = performance.now()
+  let raf = requestAnimationFrame(function frame(now) {
+    const k = D ? Math.min(1, Math.max(0, (now - t0) / D)) : 1
+    if (k < 1) raf = requestAnimationFrame(frame)
+    step(1 - Math.pow(1 - k, 3), k === 1)
+  })
+  return () => cancelAnimationFrame(raf)
+}
+const mix = (a, b, e) => a + (b - a) * e
+
+// ---------- Waagerechte Lage (18.12.2026) ----------
+// x hängt nicht an der Rundennummer, sondern an dem, was vorher passiert ist: Ein Branch beginnt rechts von seinem Abzweigpunkt,
+// ein Merge-Punkt liegt rechts vom Ende des gemergten Branches. So läuft keine Linie rückwärts und keine beginnt im Leeren.
+// Karten offener Branches stehen in einer gemeinsamen Spalte (Lucas, 18.12.2026). Wer von einer Karte abzweigt, bekommt die nächste Spalte.
+const PORT_GAP = 48
+function layoutX() {
+  const flat = new Set() // zweigt trotz Spitze nicht von der Karte ab, sondern vom letzten Punkt der Linie
+  const atTip = (b) => { const p = byId(b.parent); return !!p && !flat.has(b.id) && hasCard(b) && hasCard(p) && b.fork >= p.to }
+  const gen = (b) => (b.parent ? gen(byId(b.parent)) + (atTip(b) ? 1 : 0) : 0)
+  // Ein Merge aus einer hinteren Spalte in eine vordere würde die vordere vor sich herschieben: dann beide in dieselbe Spalte
+  for (let m; (m = branches.find((o) => o.state === 'merged' && gen(o) > gen(mergeTarget(o))));) {
+    while (!atTip(m)) m = byId(m.parent)
+    flat.add(m.id)
+  }
+  const memo = new Map()
+  const once = (key, f) => { if (!memo.has(key)) { memo.set(key, 0); memo.set(key, f()) } return memo.get(key) }
+  // Startpunkt auf der eigenen Linie: nötig, wenn ein Branch ohne Runde gemergt wurde oder jemand vor seiner ersten Runde abzweigt
+  const hasDot = (b) => !b.parent || (!hasCard(b) && b.to < b.from) || branches.some((o) => o.parent === b.id && o.fork < b.from && !atTip(o))
+  const forkX = (b) => { const p = byId(b.parent); return atTip(b) ? col(gen(p)) + CARD_W : b.fork >= p.from && p.to >= p.from ? roundX(p, Math.min(b.fork, p.to)) : startX(p) }
+  const startX = (b) => once('start|' + b.id, () => (b.parent ? forkX(b) + (atTip(b) ? PORT_GAP : STEP) : t(0)))
+  const roundX = (b, r) => once(`${r}|${b.id}`, () => Math.max(
+    r > b.from ? roundX(b, r - 1) + STEP : startX(b) + (hasDot(b) ? STEP : 0),
+    ...mergedInto(b).filter((m) => m.mergeRow === r).map((m) => endX(m) + STEP)))
+  const endX = (b) => (b.to >= b.from ? roundX(b, b.to) : startX(b))
+  const col = (g) => once('col|' + g, () => Math.max(...branches.filter((b) => hasCard(b) && gen(b) === g).map((b) => endX(b) + CARD_GAP)))
+  return new Map(branches.map((b) => [b.id, {
+    y: 0, my: null, // Höhe der Zeile und des Merge-Ziels, setzt layoutTree
+    sx: b.parent ? forkX(b) : startX(b), x0: startX(b), // Abzweigpunkt und Beginn der eigenen Linie
+    xs: Array.from({ length: Math.max(0, b.to - b.from + 1) }, (_, i) => roundX(b, b.from + i)),
+    cx: hasCard(b) ? col(gen(b)) : null, mx: b.state === 'merged' ? roundX(mergeTarget(b), b.mergeRow) : null,
+    tail: hasCard(b) ? null : endX(b), // Rest der Linie zur verschwundenen Karte, zieht sich beim Merge zurück
+    dot: hasDot(b),
+  }]))
+}
+const endOf = (g) => g.xs.at(-1) ?? g.x0
+const rightOf = (g) => (g.cx != null ? g.cx + CARD_W : g.mx ?? Math.max(endOf(g), g.x0 + STEP))
 
 // ---------- Etagen (Lucas, 18.12.2026) ----------
 // Feste Ebenen im Abstand LANE. Main ist Ebene 0. Ein Branch liegt eine Ebene weiter außen als sein Eltern-Branch,
 // auf dessen Seite (oben = negativ, unten = positiv). Ist die Etage in seinem Zeitraum belegt, rückt er eine weiter nach außen.
 // Wer zeitlich hintereinander liegt, teilt sich die Etage.
-// x einer Runde in einem Branch. off schiebt Branches nach rechts, die an der Spitze (Karte) ihres Eltern-Branches abzweigen
-const tx = (b, r) => t(r) + (b?.off || 0)
-const forksFromTip = (b, p) => hasCard(p) && b.fork >= tipRow(p)
-// Karten offener Branches stehen in einer gemeinsamen Spalte (Lucas, 18.12.2026). Wer von einer Karte abzweigt, bekommt die nächste Spalte.
-let cols = [0]
-const cardX = (b) => cols[b.gen || 0]
-const tipX = (p) => (hasCard(p) ? cardX(p) : tx(p, tipRow(p)) + CARD_GAP) + CARD_W // rechter Rand (Port) der Karte
-function span(b) { // belegter Bereich in px auf der Etage
-  const p = byId(b.parent)
-  const start = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork)
-  const end = hasCard(b) ? tipX(b) : b.state === 'merged' ? tx(mergeTarget(b), b.mergeRow) : Math.max(tx(b, b.to), tx(b, b.from) + 120)
-  return [start, end]
-}
-function layoutLevels() {
-  const main = byId('main'); if (!main) return
+function layoutTree() {
+  const main = byId('main'), next = layoutX()
   const depth = (b) => (b.parent ? 1 + depth(byId(b.parent)) : 0)
   branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
-  const dragged = null // auch der gezogene Branch liegt immer auf einer Etage
   const taken = new Map() // Ebene → belegte Zeiträume
-  main.level = 0; main.off = 0
-  const ordered = branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
-  // Spalten je Generation: Abzweig von einer Karte startet rechts vom Port der Eltern-Karte
-  main.gen = 0
-  ordered.forEach((b) => { const p = byId(b.parent); b.gen = p.gen + (forksFromTip(b, p) ? 1 : 0) })
-  cols = []
-  for (let g = 0; g <= Math.max(0, ...ordered.map((b) => b.gen)); g++) {
-    ;[main, ...ordered].filter((b) => b.gen === g).forEach((b) => {
-      const p = byId(b.parent)
-      b.off = !p ? 0 : forksFromTip(b, p) ? Math.max(p.off || 0, tipX(p) + 48 - t(b.from)) : p.off || 0
-    })
-    const tips = [main, ...ordered].filter((b) => b.gen === g && hasCard(b)).map((b) => tx(b, tipRow(b)) + CARD_GAP)
-    cols[g] = Math.max(0, ...tips)
+  main.level = 0
+  branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork).forEach((b) => {
+    const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
+    let level = p.level + side
+    if (b.prefLevel && Math.sign(b.prefLevel) === side && Math.abs(b.prefLevel) > Math.abs(level)) level = b.prefLevel
+    const g = next.get(b.id), s = g.sx, e = rightOf(g)
+    while ((taken.get(level) || []).some(([s2, e2]) => s < e2 && s2 < e)) level += side
+    taken.set(level, [...(taken.get(level) || []), [s, e]])
+    b.level = level; b.side = side
+  })
+  const top = Math.min(0, ...branches.map((b) => b.level))
+  branches.forEach((b) => { next.get(b.id).y = b.pos = 160 + (b.level - top) * LANE })
+  branches.forEach((b) => { if (b.state === 'merged') next.get(b.id).my = mergeTarget(b).pos })
+  return next
+}
+
+// ---------- Übergänge im Baum ----------
+// geo = Ziel-Lage je Branch, shown = gerade gezeichnete Lage. Jede Änderung gleitet von shown nach geo, auch mitten in einer Bewegung.
+let geo = new Map(), shown = null, stopTree = null
+function startOf(b) { // von wo aus ein Branch ins neue Layout gleitet
+  const g = geo.get(b.id), old = shown.get(b.id)
+  if (!old) { // neu: wächst aus dem Abzweigpunkt des Eltern-Branches heraus
+    const p = shown.get(b.parent); if (!p) return g
+    const x = p.cx != null && g.sx === geo.get(b.parent).cx + CARD_W ? p.cx + CARD_W : g.sx
+    return { ...g, y: p.y, sx: x, x0: x, xs: g.xs.map(() => x), cx: x }
   }
-  ordered.filter((b) => b !== dragged)
-    .forEach((b) => {
-      const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
-      let level = p.level + side
-      if (b.prefLevel && Math.sign(b.prefLevel) === side && Math.abs(b.prefLevel) > Math.abs(level)) level = b.prefLevel
-      const [s, e] = span(b)
-      while ((taken.get(level) || []).some(([s2, e2]) => s < e2 && s2 < e)) level += side
-      taken.set(level, [...(taken.get(level) || []), [s, e]])
-      b.level = level; b.side = side
-    })
-  const top = Math.min(0, ...branches.filter((b) => b !== dragged).map((b) => b.level))
-  branches.forEach((b) => { if (b !== dragged) b.pos = 160 + (b.level - top) * LANE })
+  const end = endOf(old)
+  // Karte verschwindet: Linie reicht zuerst noch bis zu ihr, bei Unterbranches an der Karte bis zu deren Port
+  const tail = old.cx == null ? old.tail : branches.some((o) => o.parent === b.id && shown.get(o.id)?.sx > old.cx) ? old.cx + CARD_W : old.cx
+  return { ...g, tail, y: old.y, sx: old.sx, x0: old.x0, xs: g.xs.map((_, i) => old.xs[i] ?? end), cx: old.cx ?? end, mx: old.mx ?? end, my: old.my ?? old.y }
+}
+// Gibt zurück, um wie viel sich alles nach unten verschoben hat, weil oben eine Etage dazukam oder wegfiel
+function relayout(dur) {
+  const old = geo; geo = layoutTree()
+  if (!shown) { stopTree?.(); shown = geo; return 0 }
+  if (JSON.stringify([...old]) === JSON.stringify([...geo])) return 0
+  $('#tip').hidden = true
+  const shift = geo.get('main').y - old.get('main').y
+  if (shift) { // Ansicht gegenrechnen, damit der Baum ruhig bleibt
+    shown = new Map([...shown].map(([id, g]) => [id, { ...g, y: g.y + shift, my: g.my == null ? null : g.my + shift }]))
+    for (const v of cam ? [view, cam.from, cam.to] : [view]) v.y -= shift * v.z
+    applyView()
+    if (drag?.desired != null) { drag.p0 += shift; drag.desired += shift }
+  }
+  const from = new Map(branches.map((b) => [b.id, startOf(b)]))
+  const at = (e) => new Map([...geo].map(([id, g]) => {
+    const a = from.get(id), m = (k) => (g[k] == null ? null : mix(a[k], g[k], e))
+    return [id, { ...g, y: m('y'), my: m('my'), sx: m('sx'), x0: m('x0'), cx: m('cx'), mx: m('mx'), tail: m('tail'), xs: g.xs.map((x, i) => mix(a.xs[i], x, e)) }]
+  }))
+  stopTree?.(); shown = at(0)
+  stopTree = tween(dur, (e, done) => { shown = done ? geo : at(e); renderTree({ layout: false }) })
+  if (autoFit && !drag) fit({ animate: true, dur }) // Baum und Kamera fahren gemeinsam
+  return shift
 }
 
 // ---------- Schwebende Karte und Merge per Drop (Lucas, 18.12.2026) ----------
@@ -253,8 +316,10 @@ function layoutLevels() {
 const SOFT = 0.55 // wie stark die Karte senkrecht dem Zeiger folgt, solange sie auf ihrer Etage einrastet
 let settle = null // Rückweg der Karte nach dem Loslassen
 let dropPulse = null
+let bornId = null // gerade abgezweigter Branch, seine Karte blendet ein
+let picking = null // Quelle, solange ein Merge-Ziel gewählt wird
 function floatOf(b) {
-  if (drag?.kind === 'lane' && drag.moved && drag.b === b && drag.desired != null) return { x: drag.fx, y: (drag.desired - b.pos) * drag.k }
+  if (drag?.kind === 'lane' && drag.moved && drag.b === b && drag.desired != null) return { x: drag.fx, y: (drag.desired - shown.get(b.id).y) * drag.k }
   if (settle?.id === b.id) return settle
   return null
 }
@@ -263,6 +328,8 @@ function cardState(b) {
   if (drag?.kind === 'lane' && drag.moved && drag.b === b) c += ' is-floating' + (drag.target ? ' is-merging' : '')
   if (drag?.target === b.id) c += ' is-drop-target'
   if (dropPulse === b.id) c += ' is-drop-pulse'
+  if (bornId === b.id) c += ' is-new'
+  if (picking) c += picking === b ? ' is-source' : ' is-target'
   return c
 }
 // Karten werden wiederverwendet statt neu gebaut: so laufen CSS-Übergänge (Schatten, Skalierung) weich durch
@@ -303,47 +370,39 @@ function settleFloat(b, f) {
   settleAnim = requestAnimationFrame(step)
 }
 
-function renderTree({ layout = true } = {}) {
-  if (layout) layoutLevels()
-  const maxRow = Math.max(...branches.map((b) => Math.max(b.to, b.from, b.mergeRow ?? 0)))
-  const w = Math.max(...branches.map((b) => tipX(b))) + 48
+function renderTree({ layout = true, dur = 320 } = {}) {
+  const shift = layout ? relayout(dur) : 0
+  const w = Math.max(...[...geo.values()].map(rightOf)) + 48
   const h = Math.max(...branches.map((b) => b.pos)) + 100
   const svg = $('#graph')
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
   $('#lane-heads').style.height = h + 'px'
 
-  const guides = branches.map((b) => `<line x1="0" y1="${b.pos}" x2="${w}" y2="${b.pos}"/>`).join('')
+  const guides = [...shown.values()].map((g) => `<line x1="0" y1="${g.y}" x2="${w}" y2="${g.y}"/>`).join('')
   const order = [...branches.filter((b) => b.id !== 'main'), byId('main')] // Main zuletzt = oben
   const lanes = order.map((b) => {
-    const p = byId(b.parent)
-    const Y = b.pos
-    const rounds = b.to - b.from + 1
-    const x = (r) => tx(b, r)
-    let g = `<rect class="hit" x="${x(b.from) - 14}" y="${Y - 14}" width="${Math.max(28, x(b.to) - x(b.from) + 28)}" height="28"/>`
-    if (p) { const sx = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork); g += `<path class="edge" d="${curve(sx, p.pos, Math.max(x(b.from), sx + 48), Y)}"/>` }
-    if (b.id === 'main') g += `<line class="spine" x1="${x(0)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/><circle class="node start" cx="${x(0)}" cy="${Y}" r="4"/>`
-    else if (rounds > 1) g += `<line class="spine" x1="${x(b.from)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/>`
-    if (b.state === 'merged') {
-      const tg = mergeTarget(b), mx = tx(tg, b.mergeRow)
-      g += `<path class="edge" d="${curve(x(b.to), Y, mx - 2, tg.pos)}"/><path class="arrow" d="M${mx - 8.5} ${tg.pos - 4.5} ${mx - 3} ${tg.pos} ${mx - 8.5} ${tg.pos + 4.5}"/>`
-    }
-    const merges = mergeRowsInto(b)
-    for (let r = b.from; r <= b.to; r++) {
-      const X = x(r)
-      const isHead = r === b.to && !['merged', 'discarded'].includes(b.state)
+    const a = shown.get(b.id), Y = a.y, end = endOf(a)
+    let g = `<rect class="hit" x="${a.x0 - 14}" y="${Y - 14}" width="${end - a.x0 + 28}" height="28"/>`
+    if (b.parent) g += `<path class="edge" d="${curve(a.sx, shown.get(b.parent).y, a.x0, Y)}"/>`
+    // Gemergt: die Linie läuft auf ihrer Etage bis kurz vor das Ziel und biegt erst dort ab
+    const bend = a.mx == null ? end : Math.max(end, a.mx - STEP), stop = Math.max(bend, a.tail ?? bend)
+    if (stop > a.x0) g += `<line class="spine" x1="${a.x0}" y1="${Y}" x2="${stop}" y2="${Y}"/>`
+    if (a.dot) g += `<circle class="node start" cx="${a.x0}" cy="${Y}" r="4"/>`
+    if (a.mx != null) g += `<path class="edge" d="${curve(bend, Y, a.mx - 2, a.my)}"/><path class="arrow" d="M${a.mx - 8.5} ${a.my - 4.5} ${a.mx - 3} ${a.my} ${a.mx - 8.5} ${a.my + 4.5}"/>`
+    const merges = mergedInto(b)
+    a.xs.forEach((X, i) => {
+      const r = b.from + i, into = merges.filter((m) => m.mergeRow === r)
       if (b.checkpoint === r) g += `<rect class="checkpoint" data-tip="Checkpoint · Runde ${r}|Zielgruppe und Ton festgelegt" x="${X - 5}" y="${Y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${X} ${Y})"/>`
-      else if (merges.includes(r)) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${branches.filter((m) => m.mergeRow === r && m.state === 'merged' && mergeTarget(m) === b).map((m) => m.name).join(', ')} → ${b.name}" cx="${X}" cy="${Y}" r="4"/>`
-      else if (isHead && !hasCard(b)) g += `<circle class="head" cx="${X}" cy="${Y}" r="6"/>${focusedBranch() === b ? `<circle class="halo" cx="${X}" cy="${Y}" r="10"/>` : ''}`
-      else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${r - b.from + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
-    }
-    if (hasCard(b)) { const f = floatOf(b); g += f ? `<path class="spine" d="${curve(x(tipRow(b)), Y, cardX(b) + f.x, Y + f.y)}"/>` : `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${cardX(b)}" y2="${Y}"/>` }
-    if (rounds < 1 && !hasCard(b)) g += `<circle class="node pending" cx="${x(b.from)}" cy="${Y}" r="6"/>`
+      else if (into.length) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${esc(into.map((m) => m.name).join(', '))} → ${esc(b.name)}" cx="${X}" cy="${Y}" r="4"/>`
+      else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${i + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
+    })
+    if (a.cx != null) { const f = floatOf(b); g += f ? `<path class="spine" d="${curve(end, Y, a.cx + f.x, Y + f.y)}"/>` : `<line class="spine" x1="${end}" y1="${Y}" x2="${a.cx}" y2="${Y}"/>` }
     return `<g class="lane ${laneColorClass(b)}" data-id="${b.id}">${g}</g>`
   }).join('')
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
   reconcileHeads(branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}${cardState(b)}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px;${floatOf(b) ? ` translate:${floatOf(b).x}px ${floatOf(b).y}px;` : ''}">
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}${cardState(b)}" data-id="${b.id}" style="left:${shown.get(b.id).cx}px; top:${shown.get(b.id).y - 18}px;${floatOf(b) ? ` translate:${floatOf(b).x}px ${floatOf(b).y}px;` : ''}">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       <div class="card-ports">
@@ -351,7 +410,8 @@ function renderTree({ layout = true } = {}) {
         ${b.id !== 'main' ? `<button class="card-port" data-port-merge="${b.id}" aria-label="${esc(b.name)} mergen" data-title="Mergen">${icon('merge')}</button>` : ''}
       </div>
     </div>` : `
-    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join(''))
+    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${shown.get(b.id).x0 - 6}px; top:${shown.get(b.id).y + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join(''))
+  return shift
 }
 
 // Projekt-Stand (state.md) klappt in der linken Leiste auf, nicht als Pane rechts (Lucas, 18.12.2026)
@@ -406,6 +466,8 @@ function toggleFull(force) {
   w.classList.toggle('chat-full', on); if (on) w.classList.remove('right-closed')
   renderPanes()
 }
+// Abzweigen und Mergen passieren im Baum: Vollbild vorher beenden, sonst öffnen sich Popover und Auswahl unsichtbar
+const showTree = () => { const full = $('#window').classList.contains('chat-full'); if (full) toggleFull(false); return full }
 const hideRight = (i) => (i === panes.length - 1 ? `<button class="icon-btn" data-toggle="right" title="Rechte Leiste ausblenden (⌥⌘B)">${icon('sidebar-right')}</button>` : '')
 const autosize = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px' }
 function renderPanes() {
@@ -506,6 +568,7 @@ const canvas = $('#canvas'), world = $('#world')
 // Punkte immer 1 px groß; wird das Raster zu dicht, verdoppelt sich der Abstand.
 const dots = $('#dots'), dot = dots.firstElementChild
 function drawGrid(x, y, z) {
+  if (!(z > 0)) return // sonst verdoppelt die Schleife endlos
   let s = 24 * z; while (s < 12) s *= 2
   const off = 12 * z - s / 2 // Punkte bleiben auf denselben Weltkoordinaten wie vorher
   dots.setAttribute('width', s); dots.setAttribute('height', s)
@@ -516,23 +579,21 @@ function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
   drawGrid(view.x, view.y, view.z)
 }
-let animTimer, gridRaf
-function animateView() {
-  world.classList.add('is-animating')
-  clearTimeout(animTimer); animTimer = setTimeout(() => world.classList.remove('is-animating'), 320)
-  // Während der CSS-Fahrt des Baums das Raster jedes Bild mitziehen, damit beide synchron bleiben
-  cancelAnimationFrame(gridRaf)
-  const until = performance.now() + 340
-  const follow = () => {
-    const m = new DOMMatrix(getComputedStyle(world).transform)
-    drawGrid(m.e, m.f, m.a)
-    if (performance.now() < until) gridRaf = requestAnimationFrame(follow)
-    else drawGrid(view.x, view.y, view.z)
-  }
-  gridRaf = requestAnimationFrame(follow)
+// Kamerafahrt, gleiche Uhr wie der Baum. Wer selbst scrollt, zoomt oder schiebt, übernimmt sofort
+let cam = null, stopCam = null
+function moveView(to, dur) {
+  stopCam?.(); cam = null
+  if (!dur) { Object.assign(view, to); applyView(); return }
+  cam = { from: { ...view }, to: { ...view, ...to } }
+  stopCam = tween(dur, (e, done) => {
+    for (const k of ['x', 'y', 'z']) view[k] = mix(cam.from[k], cam.to[k], e)
+    if (done) cam = null
+    applyView()
+  })
 }
+const holdView = () => { autoFit = false; stopCam?.(); cam = null }
 function zoomAt(cx, cy, factor) {
-  autoFit = false
+  holdView()
   const r = canvas.getBoundingClientRect()
   const px = cx - r.left, py = cy - r.top
   const z = Math.min(2.5, Math.max(0.3, view.z * factor))
@@ -542,18 +603,25 @@ function zoomAt(cx, cy, factor) {
   applyView()
 }
 const zoomCenter = (f) => { const r = canvas.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f) }
-function fit({ animate } = {}) {
+function fit({ animate, dur = 320 } = {}) {
   autoFit = true
-  if (animate) animateView()
   const r = canvas.getBoundingClientRect()
-  const w = Math.max(...branches.map((b) => tipX(b))) + 24
+  const w = Math.max(...[...geo.values()].map(rightOf)) + 24
   const h = Math.max(...branches.map((b) => b.pos)) + 100
   const sheet = $('#merge').hidden ? 0 : $('#merge').offsetHeight + 8
   const availH = r.height - 56 - sheet - 16
-  view.z = Math.min(1.4, (r.width - 48) / w, availH / h)
-  view.x = (r.width - w * view.z) / 2
-  view.y = 56 + Math.max(0, (availH - h * view.z) / 2)
-  applyView()
+  if (r.width < 120 || availH < 80) return // Fläche verdeckt, z. B. Chat im Vollbild: der ResizeObserver holt es nach, sobald sie wieder da ist
+  const z = Math.max(0.1, Math.min(1.4, (r.width - 48) / w, availH / h))
+  moveView({ z, x: (r.width - w * z) / 2, y: 56 + Math.max(0, (availH - h * z) / 2) }, animate ? dur : 0)
+}
+// Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreisen rechts daneben zu sehen ist
+function reveal(b, dur) {
+  const g = geo.get(b.id), r = canvas.getBoundingClientRect()
+  if (autoFit || r.width < 120) return
+  const need = (lo, hi, size, from, to) => (hi > size - to ? Math.max(size - to - hi, from - lo) : lo < from ? from - lo : 0)
+  const dx = need(view.x + g.cx * view.z, view.x + (g.cx + CARD_W + 44) * view.z, r.width, 24, 24)
+  const dy = need(view.y + (g.y - 18) * view.z, view.y + (g.y + 82) * view.z, r.height, 56, 64)
+  if (dx || dy) moveView({ x: view.x + dx, y: view.y + dy }, dur)
 }
 // Fläche ändert die Größe (Leisten, zweite Pane, Fenster): Baum passt sich an, statt hinter Panes zu verschwinden
 let lastCanvasW = 0
@@ -568,7 +636,7 @@ canvas.addEventListener('wheel', (e) => {
   if (e.target.closest('.merge-card, .popover')) return
   e.preventDefault()
   if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)))
-  else { autoFit = false; view.x -= e.deltaX; view.y -= e.deltaY; applyView() }
+  else { holdView(); view.x -= e.deltaX; view.y -= e.deltaY; applyView() }
 }, { passive: false })
 
 // Safari meldet Pinch nicht als ctrl+Scrollen, sondern als Gesten-Events
@@ -582,18 +650,19 @@ canvas.addEventListener('pointerdown', (e) => {
   const head = e.target.closest('.lane-head')
   if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sx: e.clientX, sy: e.clientY, p0: byId(head.dataset.id).pos, l0: byId(head.dataset.id).level, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch {} return }
   if (e.target.closest('button, input, .merge-card, .popover, .lane')) return
+  stopCam?.(); cam = null
   drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x0: view.x, y0: view.y }
   canvas.classList.add('is-panning'); try { canvas.setPointerCapture(e.pointerId) } catch {}
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return
-  if (drag.kind === 'pan') { autoFit = false; view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
+  if (drag.kind === 'pan') { holdView(); view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
   const dy = (e.clientY - drag.sy) / view.z
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (!drag.moved || drag.b.id === 'main') return
   world.classList.add('is-dragging')
   const b = drag.b
-  if (drag.desired == null) { cancelAnimationFrame(settleAnim); drag.p0 = b.pos; settle = null; drag.k = SOFT }
+  if (drag.desired == null) { cancelAnimationFrame(settleAnim); drag.p0 = shown.get(b.id).y; settle = null; drag.k = SOFT }
   // Ziel unter dem Zeiger? Dann folgt die Karte ganz, und die Etage bleibt, wo sie ist
   drag.target = hasCard(b) ? cardUnder(e.clientX, e.clientY, b.id) : null
   drag.k += ((drag.target ? 1 : SOFT) - drag.k) * 0.35
@@ -610,29 +679,8 @@ canvas.addEventListener('pointermove', (e) => {
   drag.lvl = lvl
   if (b.parent === 'main') b.side = Math.sign(lvl)
   b.prefLevel = lvl
-  const shown = new Map(branches.map((o) => [o.id, o.pos]))
-  const m0 = branches.reduce((m, o) => Math.min(m, o.level), 0)
-  layoutLevels()
-  // Kommt oben eine Etage dazu oder fällt weg, verschiebt sich alles: Ansicht gegenrechnen, damit der Baum ruhig bleibt
-  const shift = (m0 - branches.reduce((m, o) => Math.min(m, o.level), 0)) * LANE
-  const from = new Map(branches.map((o) => [o.id, shown.get(o.id) + shift]))
-  if (shift) { view.y -= shift * view.z; applyView(); drag.p0 += shift; drag.desired += shift }
-  animateSnap(from)
+  relayout(280)
 })
-// Weiches Einrasten: alle Zeilen gleiten von der losgelassenen Lage auf ihre Etage (ease-out, 280 ms)
-let snapAnim = 0
-function animateSnap(from) {
-  const to = new Map(branches.map((b) => [b.id, b.pos]))
-  const D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280, t0 = performance.now()
-  cancelAnimationFrame(snapAnim)
-  const step = (now) => {
-    const k = D ? Math.min(1, (now - t0) / D) : 1, ease = 1 - Math.pow(1 - k, 3)
-    branches.forEach((b) => { const a = from.get(b.id) ?? to.get(b.id); b.pos = a + (to.get(b.id) - a) * ease })
-    renderTree({ layout: false })
-    snapAnim = k < 1 ? requestAnimationFrame(step) : 0
-  }
-  snapAnim = requestAnimationFrame(step)
-}
 canvas.addEventListener('pointerup', (e) => {
   if (drag?.kind === 'lane' && !drag.moved) openBranch(drag.b.id, e.metaKey)
   else if (drag?.kind === 'lane' && drag.moved) {
@@ -641,7 +689,7 @@ canvas.addEventListener('pointerup', (e) => {
     drag = null; world.classList.remove('is-dragging')
     settle = f && { id: b.id, ...f }; settleFloat(b, f)
     if (target) {
-      dropPulse = target.id; setTimeout(() => { dropPulse = null; renderTree({ layout: false }) }, 520)
+      pulse(target)
       openBranch(b.id); openMerge(b, target)
     } else { save(); if (autoFit) fit({ animate: true }) }
     return
@@ -649,7 +697,15 @@ canvas.addEventListener('pointerup', (e) => {
   drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
 })
 
-$('#graph').addEventListener('click', (e) => { const lane = e.target.closest('.lane'); if (lane) openBranch(lane.dataset.id, e.metaKey) })
+// Bricht System oder Trackpad die Geste ab, kommt kein pointerup: Karte zurückgleiten lassen, nichts hängen lassen
+canvas.addEventListener('pointercancel', () => {
+  if (!drag) return
+  const b = drag.kind === 'lane' && drag.moved ? drag.b : null, f = b && floatOf(b)
+  drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
+  if (b) { settle = f && { id: b.id, ...f }; settleFloat(b, f); renderTree(); save() }
+})
+
+$('#graph').addEventListener('click', (e) => { const lane = e.target.closest('.lane'); if (lane && !swallowClick) openBranch(lane.dataset.id, e.metaKey) })
 $('#graph').addEventListener('mouseover', (e) => {
   const el = e.target.closest('[data-tip]'); const tip = $('#tip')
   if (!el) { tip.hidden = true; return }
@@ -720,6 +776,26 @@ $('#merge').addEventListener('click', (e) => {
   else if (t.hasAttribute('data-merge-close')) closeMerge()
   else if (t.hasAttribute('data-merge-apply')) applyMerge()
 })
+const MERGE_MS = 450
+function pulse(b) {
+  dropPulse = b.id; renderTree({ layout: false })
+  setTimeout(() => { if (dropPulse === b.id) { dropPulse = null; renderTree({ layout: false }) } }, 520)
+}
+function dockCard(card, target, shift) {
+  setTimeout(() => byId(target.id) === target && pulse(target), MERGE_MS * 0.6)
+  if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const g = geo.get(target.id), x = parseFloat(card.style.left), y = parseFloat(card.style.top) + shift
+  const ghost = card.cloneNode(true)
+  ghost.className = 'lane-head bcard is-docking'; ghost.removeAttribute('data-id'); ghost.querySelector('.card-ports')?.remove()
+  ghost.style.top = y + 'px'
+  world.appendChild(ghost)
+  ghost.animate([
+    { translate: '0 0', scale: 1, opacity: 1 },
+    { opacity: 1, offset: 0.35 },
+    { translate: `${g.cx - x}px ${g.y - 18 - y}px`, scale: 0.8, opacity: 0 },
+  ], { duration: MERGE_MS, easing: 'cubic-bezier(.215, .61, .355, 1)', fill: 'forwards' })
+  setTimeout(() => ghost.remove(), MERGE_MS)
+}
 function applyMerge() {
   const { b, items, conflict } = draft
   const parent = draft.into
@@ -733,8 +809,13 @@ function applyMerge() {
   b.state = 'merged'; b.mergeRow = parent.to
   if (parent.id !== b.parent) b.into = parent.id
   delete proposals[b.id]
+  // Die Karte gleitet unter ihr Ziel, während die Linie dorthin wächst; am Ende pulsiert das Ziel
+  const card = $(`#lane-heads .bcard[data-id="${b.id}"]`)
+  $('#merge').hidden = true; updateToolbar()
+  const shift = renderTree({ dur: MERGE_MS })
+  dockCard(card, parent, shift)
+  reveal(parent, MERGE_MS)
   render()
-  closeMerge()
   toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} ${fresh.length === 1 ? 'Eintrag' : 'Einträge'} im Projekt-Stand`)
 }
 
@@ -743,6 +824,7 @@ function openFork(anchor) {
   const f = focusedBranch(); if (!f) return
   const pop = $('#fork-pop')
   $('#fork-sub').textContent = `Zweigt ab von ${f.name} bei Runde ${f.to} und kennt alles bis dahin.`
+  $('#fork-name').value = freeName('Neuer Branch')
   pop.hidden = false
   // direkt unter dem Button, innerhalb der Fläche
   const b = anchor.getBoundingClientRect(), c = canvas.getBoundingClientRect()
@@ -757,14 +839,21 @@ function sideFor(p) {
   const up = branches.filter((o) => o.side === -1).length, down = branches.filter((o) => o.side === 1).length
   return up < down ? -1 : 1
 }
+// Gleichnamige Branches sind im Baum und in „X in Y gemergt“ nicht zu unterscheiden: „Neuer Branch 2“
+function freeName(name) {
+  let n = name
+  for (let k = 2; branches.some((b) => b.name === n); k++) n = `${name} ${k}`
+  return n
+}
 function doFork() {
-  const f = focusedBranch(); const name = $('#fork-name').value.trim() || 'Neuer Branch'
+  const f = focusedBranch(); const name = freeName($('#fork-name').value.trim() || 'Neuer Branch')
   const id = 'b' + branches.length + name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: ['Kennt alles aus ' + f.name + ' bis Runde ' + f.to], pos: f.pos, side: sideFor(f) })
   messages[id] = []
-  closeFork(); $('#fork-name').value = 'Neuer Branch'
-  openBranch(id)
-  if (autoFit) fit({ animate: true }) // neue Etage kann außerhalb der Ansicht liegen
+  closeFork()
+  bornId = id; setTimeout(() => { if (bornId === id) { bornId = null; renderTree({ layout: false }) } }, 400)
+  openBranch(id) // Baum und Kamera gleiten in relayout
+  reveal(byId(id), 320)
   toast(`Branch „${name}“ von ${f.name} abgezweigt`)
 }
 $('#fork-go').onclick = doFork
@@ -785,8 +874,12 @@ $('#panes').addEventListener('click', (e) => {
   if (comp && !e.target.closest('button, textarea')) comp.querySelector('textarea').focus()
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.dummy) { toast(`${t.dataset.dummy}: im Entwurf nur Attrappe`); return }
-  if (t.dataset.footFork != null) { const i = +t.dataset.footFork; focus = i; renderTree(); updateToolbar(); openFork($(`[data-pane="${i}"] [data-foot-fork]`) || t); return }
-  if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); startPick(b); return }
+  if (t.dataset.footFork != null) { const i = +t.dataset.footFork; focus = i
+    const open = () => openFork($(`[data-pane="${i}"] [data-foot-fork]`) || t), wasFull = showTree()
+    renderTree(); updateToolbar()
+    wasFull ? Promise.allSettled($('#window').getAnimations().map((a) => a.finished)).then(open) : open() // erst aufklappen lassen, dann neben dem Button öffnen
+    return }
+  if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); showTree(); startPick(b); return }
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
@@ -918,8 +1011,9 @@ $('#open-state').addEventListener('click', () => { stateShown = !stateShown; ren
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
   if (!e.target.closest('#menu, [data-split-pick], [data-switch]')) closeMenu()
-  if (!e.target.closest('#fork-pop, [data-foot-fork], [data-port-fork]')) closeFork()
 })
+// Beim Drücken schließen, nicht beim Klick: Das Popover kann unter dem Zeiger aufgehen, dann zählte schon das Loslassen als Klick daneben
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#fork-pop, [data-foot-fork]')) closeFork() })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
 const toggleRight = () => { const w = $('#window'); if (w.classList.contains('chat-full')) toggleFull(false); w.classList.toggle('right-closed'); updateToolbar() }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
@@ -993,8 +1087,8 @@ $('#grip').addEventListener('pointerdown', (e) => {
   const sx = e.clientX, w0 = $('#panes').getBoundingClientRect().width
   document.body.classList.add('is-resizing')
   const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - 400 - leftW(), Math.max(360 * panes.length, w0 + sx - m.clientX)) + 'px')
-  const up = () => { document.body.classList.remove('is-resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
-  addEventListener('pointermove', move); addEventListener('pointerup', up)
+  const up = () => { document.body.classList.remove('is-resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
 })
 $('#grip').addEventListener('dblclick', fitPaneWidth)
 addEventListener('resize', fitPaneWidth)
@@ -1160,23 +1254,21 @@ canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.prevent
 // ---------- Karten-Ports und Merge-Auswahl (Lucas, 18.12.2026) ----------
 // Hover über eine Karte zeigt rechts zwei Kreise: oben Abzweigen, unten Mergen.
 // Mergen dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
-let picking = null
+let swallowClick = false // der Klick, der die Auswahl abbricht, soll keine Linie darunter öffnen
 function startPick(src) {
   closeOverlays(); closeMerge()
   picking = src
   canvas.classList.add('is-picking')
-  document.querySelectorAll('.bcard').forEach((el) => {
-    el.classList.toggle('is-source', el.dataset.id === src.id)
-    el.classList.toggle('is-target', el.dataset.id !== src.id)
-  })
+  renderTree({ layout: false })
 }
 function endPick() {
   if (!picking) return
   picking = null
   canvas.classList.remove('is-picking')
-  document.querySelectorAll('.bcard').forEach((el) => el.classList.remove('is-source', 'is-target'))
+  renderTree({ layout: false })
 }
 document.addEventListener('pointerdown', (e) => {
+  swallowClick = false
   if (e.button !== 0) return
   const port = e.target.closest(".card-port")
   if (picking) {
@@ -1184,7 +1276,7 @@ document.addEventListener('pointerdown', (e) => {
     const src = picking
     endPick()
     if (card && !port) { e.preventDefault(); e.stopPropagation(); openBranch(src.id); openMerge(src, byId(card.dataset.id)) }
-    else if (canvas.contains(e.target)) { e.preventDefault(); e.stopPropagation() } // Klick daneben: nur abbrechen
+    else if (canvas.contains(e.target)) { swallowClick = true; e.preventDefault(); e.stopPropagation() } // Klick daneben: nur abbrechen
     return
   }
   if (!port) return
