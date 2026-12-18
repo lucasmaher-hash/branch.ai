@@ -1002,3 +1002,10 @@ restore()
 if (projects[activeProject]?.full && DATA[projects[activeProject].name]) loadProject(projects[activeProject].name)
 fitPaneWidth(); render(); renderTabs(); applyView()
 if (location.hash.includes('merge')) openMerge()
+
+// Label eines gemergten oder verworfenen Branches erscheint, solange seine Linie gehovert wird
+$('#graph').addEventListener('mouseover', (e) => {
+  const id = e.target.closest('.lane')?.dataset.id
+  document.querySelectorAll('.bmini').forEach((el) => el.classList.toggle('is-hover', el.dataset.id === id))
+})
+$('#graph').addEventListener('mouseleave', () => document.querySelectorAll('.bmini.is-hover').forEach((el) => el.classList.remove('is-hover')))

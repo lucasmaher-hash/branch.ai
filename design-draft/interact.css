@@ -327,3 +327,6 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* Alle Branch-Linien gleich in Farbe und Form, nur der ausgewählte etwas dunkler (Lucas, 18.12.2026) */
 .lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge, .lane:not(.main).is-focus .arrow { stroke: var(--text-secondary); stroke-width: 1.5; }
 .lane:not(.main).is-focus .node { stroke: var(--text-secondary); }
+/* Texte im Baum (Labels wie „Layout · gemergt“) erscheinen nur beim Hovern (Lucas, 18.12.2026) */
+.world .lane-head.bmini { opacity: 0; transition: opacity var(--dur-base) ease; }
+.world .lane-head.bmini:hover, .world .lane-head.bmini.is-hover { opacity: 1; }
