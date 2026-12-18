@@ -1020,3 +1020,8 @@ $('#graph').addEventListener('mouseover', (e) => {
   document.querySelectorAll('.bmini').forEach((el) => el.classList.toggle('is-hover', el.dataset.id === id))
 })
 $('#graph').addEventListener('mouseleave', () => document.querySelectorAll('.bmini.is-hover').forEach((el) => el.classList.remove('is-hover')))
+
+// Safari startet beim Ziehen trotz user-select manchmal eine Markierung: Markieren außerhalb von Eingabefeldern ganz unterbinden
+const editable = (el) => el?.closest?.('input, textarea, [contenteditable="true"]')
+document.addEventListener('selectstart', (e) => { if (!editable(e.target)) e.preventDefault() })
+canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.preventDefault() })

@@ -335,3 +335,4 @@ html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
 ::selection { background: transparent; }
 input::selection, textarea::selection { background: color-mix(in srgb, var(--fill-accent) 25%, transparent); }
+.world, .world *, #graph { -webkit-user-drag: none; }
