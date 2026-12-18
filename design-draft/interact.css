@@ -391,7 +391,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 /* Eingabefeld als einzeilige Leiste: Plus links, Text, rechts Sprachmodus, Diktieren, Senden (Lucas, 18.12.2026) */
 .composer.composer-line {
   display: flex; align-items: center; gap: var(--gap-xs);
-  padding: var(--pad-sm);
+  padding: 10px; /* 32 px Inhalt in 52 px Höhe: rundum gleich viel Luft, Text und Symbole auf einer Linie */
   min-height: 52px;
   border-radius: var(--radius-composer-line);
   background: var(--bg-surface);
