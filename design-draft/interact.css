@@ -124,7 +124,6 @@
 .titlebar-title { min-width: 0; overflow: hidden; }
 .titlebar-title .crumb { overflow: hidden; text-overflow: ellipsis; }
 .titlebar-actions { flex: none; }
-.canvas-note { position: absolute; right: var(--pad-lg); bottom: var(--pad-md); z-index: 1; pointer-events: none; }
 .stage { container-type: inline-size; }
 @container (max-width: 680px) {
   .canvas-hint { display: none; }
@@ -306,3 +305,19 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .world .lane-heads { z-index: 1; }
 .world .lane-head.bcard, .world .lane-head.bmini { cursor: pointer; }
 .world.is-dragging .lane-head { cursor: grabbing; }
+
+/* Baumfarben (Lucas, 18.12.2026): Main in der Akzentfarbe, alle Branches grau. Zustand nur über die Form:
+   gemergt gestrichelt, verworfen blass. Der offene Chat ist an der blauen Kartenkontur zu erkennen. */
+.world {
+  --branch-main: var(--fill-accent);
+  --branch-open: var(--text-muted);
+  --branch-active: var(--text-muted);
+  --branch-merged: var(--text-muted);
+  --branch-conflict: var(--text-muted);
+  --branch-discarded: var(--text-muted);
+}
+.lane .node.merge-commit { fill: var(--c); stroke: var(--c); }
+.lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge { stroke: var(--text-secondary); }
+
+/* Tab-Leiste so hoch wie die obere Leiste: Rahmen und Schatten des aktiven Tabs werden nicht mehr abgeschnitten */
+.tabs { align-self: stretch; padding: 0 2px; }
