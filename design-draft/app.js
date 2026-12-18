@@ -198,7 +198,39 @@ const tipRow = (b) => Math.max(b.from, b.to)
 const mergeRowsInto = (b) => branches.filter((m) => m.state === 'merged' && m.parent === b.id).map((m) => m.mergeRow)
 const curve = (x1, y1, x2, y2) => { const k = Math.max(24, (x2 - x1) * 0.8); return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
 
+// ---------- Etagen (Lucas, 18.12.2026) ----------
+// Feste Ebenen im Abstand LANE. Main ist Ebene 0. Ein Branch liegt eine Ebene weiter außen als sein Eltern-Branch,
+// auf dessen Seite (oben = negativ, unten = positiv). Ist die Etage in seinem Zeitraum belegt, rückt er eine weiter nach außen.
+// Wer zeitlich hintereinander liegt, teilt sich die Etage.
+const CARD_ROUNDS = Math.ceil((CARD_GAP + CARD_W) / STEP)
+function span(b) {
+  const end = hasCard(b) ? tipRow(b) + CARD_ROUNDS : b.state === 'merged' ? b.mergeRow : b.to + 1
+  return [b.fork, end]
+}
+function layoutLevels() {
+  const main = byId('main'); if (!main) return
+  const depth = (b) => (b.parent ? 1 + depth(byId(b.parent)) : 0)
+  branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
+  const dragged = drag?.kind === 'lane' && drag.moved ? drag.b : null
+  const taken = new Map() // Ebene → belegte Zeiträume
+  main.level = 0
+  branches.filter((b) => b !== main && b !== dragged)
+    .sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
+    .forEach((b) => {
+      const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
+      let level = p.level + side
+      if (b.prefLevel && Math.sign(b.prefLevel) === side && Math.abs(b.prefLevel) > Math.abs(level)) level = b.prefLevel
+      const [s, e] = span(b)
+      while ((taken.get(level) || []).some(([s2, e2]) => s < e2 && s2 < e)) level += side
+      taken.set(level, [...(taken.get(level) || []), [s, e]])
+      b.level = level; b.side = side
+    })
+  const top = Math.min(0, ...branches.filter((b) => b !== dragged).map((b) => b.level))
+  branches.forEach((b) => { if (b !== dragged) b.pos = 160 + (b.level - top) * LANE })
+}
+
 function renderTree() {
+  layoutLevels()
   const maxRow = Math.max(...branches.map((b) => Math.max(b.to, b.from, b.mergeRow ?? 0)))
   const w = Math.max(...branches.map((b) => t(tipRow(b)) + CARD_GAP + CARD_W)) + 48
   const h = Math.max(...branches.map((b) => b.pos)) + 100
@@ -472,6 +504,13 @@ canvas.addEventListener('pointermove', (e) => {
 })
 canvas.addEventListener('pointerup', (e) => {
   if (drag?.kind === 'lane' && !drag.moved) openBranch(drag.b.id, e.metaKey)
+  else if (drag?.kind === 'lane' && drag.b.id !== 'main') {
+    // Loslassen rastet auf die nächste Etage ein; ganz außen frei wählbar, nach innen begrenzt durch den Eltern-Branch
+    const b = drag.b, lvl = Math.round((b.pos - byId('main').pos) / LANE)
+    if (b.parent === 'main' && lvl) b.side = Math.sign(lvl)
+    b.prefLevel = lvl || b.side
+    drag = null; world.classList.remove('is-dragging'); render(); if (autoFit) fit({ animate: true }); return
+  }
   drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
 })
 
@@ -575,21 +614,20 @@ $('#btn-fork').onclick = () => {
   pop.style.right = 'auto'
   $('#fork-name').select()
 }
-// Neue Zeile nah am Eltern-Branch: oberhalb von Main nach oben, sonst nach unten
-function freeSlotNear(p) {
-  const main = byId('main'); const dir = p.pos < main.pos ? -1 : 1
-  let pos = p.pos + dir * LANE
-  while (branches.some((o) => Math.abs(o.pos - pos) < 60)) pos += dir * LANE
-  if (pos < 40) { branches.forEach((o) => (o.pos += LANE)); pos += LANE; view.y -= LANE * view.z; applyView() }
-  return pos
+// Seite eines neuen Branches: Unterbranches folgen ihrem Eltern-Branch, direkt von Main geht es auf die leerere Seite
+function sideFor(p) {
+  if (p.id !== 'main') return p.side || 1
+  const up = branches.filter((o) => o.side === -1).length, down = branches.filter((o) => o.side === 1).length
+  return up < down ? -1 : 1
 }
 function doFork() {
   const f = focusedBranch(); const name = $('#fork-name').value.trim() || 'Neuer Branch'
   const id = 'b' + branches.length + name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: ['Kennt alles aus ' + f.name + ' bis Runde ' + f.to], pos: freeSlotNear(f) })
+  branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: ['Kennt alles aus ' + f.name + ' bis Runde ' + f.to], pos: f.pos, side: sideFor(f) })
   messages[id] = []
   closeFork(); $('#fork-name').value = 'Neuer Branch'
   openBranch(id)
+  if (autoFit) fit({ animate: true }) // neue Etage kann außerhalb der Ansicht liegen
   toast(`Branch „${name}“ von ${f.name} abgezweigt`)
 }
 $('#fork-go').onclick = doFork
