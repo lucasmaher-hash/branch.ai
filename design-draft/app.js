@@ -8,11 +8,11 @@ const icon = (id) => `<svg class="icon"><use href="#i-${id}"/></svg>`
 const LANE = 120, STEP = 120, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
 const t = (r) => T0 + r * STEP
 
-// state: main · open · conflict · merged · discarded   ·   pending = Einträge aus dem Eltern-Branch, die noch fehlen
+// state: main · open · conflict · merged · discarded
 let branches = [
   { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 4, pos: 280, task: 'Seitenstruktur abstimmen', notes: ['Zielgruppe und Ton stehen', 'Farbschema ist gemergt'] },
   { id: 'farbschema', name: 'Farbschema', parent: 'main', fork: 2, from: 3, to: 5, state: 'merged', mergeRow: 6, pos: 200 },
-  { id: 'texte', name: 'Texte', parent: 'main', fork: 3, from: 4, to: 7, state: 'open', pending: 2, pos: 400, task: 'Headline und Footer', notes: ['Headline: „Guter Kaffee, ohne Eile.“', 'Offen: Öffnungszeiten'] },
+  { id: 'texte', name: 'Texte', parent: 'main', fork: 3, from: 4, to: 7, state: 'open', pos: 400, task: 'Headline und Footer', notes: ['Headline: „Guter Kaffee, ohne Eile.“', 'Offen: Öffnungszeiten'] },
   { id: 'slogan', name: 'Slogan-Ideen', parent: 'texte', fork: 5, from: 6, to: 7, state: 'discarded', pos: 520 },
   { id: 'preise', name: 'Preise', parent: 'main', fork: 6, from: 7, to: 8, state: 'conflict', pos: 160, task: 'Preisliste erstellen', notes: ['14 Getränke, 6 Kuchen', 'Cappuccino 3,50 € statt 3,20 €?'] },
 ]
@@ -92,7 +92,7 @@ const DATA = {
     branches: [
       { id: 'main', name: 'Main', parent: null, from: 1, to: 8, state: 'main', checkpoint: 5, pos: 280, task: 'Gliederung festlegen', notes: ['Thema: Pflegebett für zuhause', 'Literatur ist gemergt'] },
       { id: 'literatur', name: 'Literatur', parent: 'main', fork: 1, from: 2, to: 4, state: 'merged', mergeRow: 5, pos: 200 },
-      { id: 'interviews', name: 'Interviews', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pending: 1, pos: 400, task: 'Interviewleitfaden', notes: ['12 Fragen an Pflegekräfte', 'Offen: Termin mit Station 3'] },
+      { id: 'interviews', name: 'Interviews', parent: 'main', fork: 4, from: 5, to: 8, state: 'open', pos: 400, task: 'Interviewleitfaden', notes: ['12 Fragen an Pflegekräfte', 'Offen: Termin mit Station 3'] },
       { id: 'titel', name: 'Titel-Ideen', parent: 'interviews', fork: 6, from: 7, to: 8, state: 'discarded', pos: 520 },
       { id: 'kapitel3', name: 'Kapitel 3', parent: 'main', fork: 7, from: 8, to: 9, state: 'conflict', pos: 160, task: 'Anforderungen', notes: ['Liegehöhe 40–80 cm', 'Seitengitter: Norm oder Studie?'] },
     ],
@@ -189,8 +189,7 @@ const chipFor = (b) => {
   if (b.state === 'merged') out.push('<span class="chip merged">gemergt</span>')
   if (b.state === 'discarded') out.push('<span class="chip discarded">verworfen</span>')
   if (b.state === 'conflict') out.push('<span class="chip conflict">Konflikt</span>')
-  if (b.pending) out.push('<span class="chip stale">veraltet</span>')
-  if (b.state === 'open' && !b.pending) out.push('<span class="chip plain open">offen</span>')
+  if (b.state === 'open') out.push('<span class="chip plain open">offen</span>')
   return out.join('')
 }
 const hasCard = (b) => !['merged', 'discarded'].includes(b.state)
@@ -383,7 +382,6 @@ function paneChat(b, i) {
         ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}
       </div>
     </header>
-    ${b.pending ? `<div class="push-hint" role="status"><span>${esc(p?.name || 'Main')} hat <strong>${b.pending} neue Einträge</strong> seit dem Abzweig</span><button class="btn btn-ghost" data-pull="${b.id}">Übernehmen</button></div>` : ''}
     <div class="messages">${list}</div>
     ${composer}`
 }
@@ -721,9 +719,8 @@ function applyMerge() {
   }
   stateEntries.forEach((e) => (e.fresh = false)); stateEntries.push(...fresh)
   parent.to += 1
-  b.state = 'merged'; b.mergeRow = parent.to; b.pending = 0
+  b.state = 'merged'; b.mergeRow = parent.to
   if (parent.id !== b.parent) b.into = parent.id
-  branches.filter((o) => o.parent === parent.id && !['merged', 'discarded'].includes(o.state)).forEach((o) => (o.pending = (o.pending || 0) + fresh.length))
   delete proposals[b.id]
   render()
   closeMerge()
@@ -781,7 +778,6 @@ $('#panes').addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
-  else if (t.dataset.pull) { const b = byId(t.dataset.pull); toast(`${b.pending} Einträge aus ${byId(b.parent).name} übernommen`); b.pending = 0; render() }
   else if (t.dataset.menu != null) {
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
     const i = +t.dataset.menu, b = byId(panes[i].id)
@@ -792,9 +788,9 @@ $('#panes').addEventListener('click', (e) => {
   }
 })
 function discard(b) {
-  const prev = { state: b.state, pending: b.pending }
+  const prev = { state: b.state }
   if (!$('#merge').hidden && draft?.b === b) closeMerge()
-  b.state = 'discarded'; b.pending = 0; render()
+  b.state = 'discarded'; render()
   toast(`${b.name} verworfen`, ['Rückgängig', () => { Object.assign(b, prev); render() }])
 }
 // Umbenennen direkt im Pane-Kopf: Enter übernimmt, Esc bricht ab
@@ -834,7 +830,6 @@ $('#panes').addEventListener('submit', (e) => {
   messages[b.id].push(U(text), { r: 'claude', t: '<p>…</p>', typing: true })
   b.notes = ['Zuletzt: ' + (text.length > 34 ? text.slice(0, 33) + '…' : text), ...(b.notes || [])].slice(0, 2)
   b.to += 1
-  if (b.id === 'main') branches.filter((o) => o.parent === 'main' && !['merged', 'discarded'].includes(o.state)).forEach((o) => (o.pending = (o.pending || 0) + 1))
   render()
   const short = text.length > 40 ? text.slice(0, 39) + '…' : text
   if (b.task === b.name || b.task === 'Neues Projekt' || !b.task) b.task = short

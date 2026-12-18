@@ -1,17 +1,6 @@
 /* Chat-Pane: Sans für Bedienung und Nutzer, Serif für Claude */
 .pane-head { background: var(--bg-page); }
 
-.push-hint {
-  height: 32px; flex: none;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm);
-  padding: 0 var(--pad-sm) 0 var(--pad-lg);
-  background: color-mix(in srgb, var(--branch-stale) 10%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--branch-stale) 40%, transparent);
-  font-size: var(--size-footnote); line-height: var(--lh-footnote);
-  color: var(--text-primary);
-}
-.push-hint strong { font-weight: var(--weight-semibold); }
-.push-hint .btn { height: var(--h-control-nested); color: var(--text-warning); font-size: var(--size-footnote); }
 
 .messages {
   flex: 1; overflow: auto;

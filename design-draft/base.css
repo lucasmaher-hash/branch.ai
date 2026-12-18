@@ -113,7 +113,6 @@ h1, h2, h3, p { margin: 0; }
 .chip.open { --c: var(--text-secondary); }
 .chip.active { --c: var(--branch-active); }
 .chip.merged { --c: var(--branch-merged); }
-.chip.stale { --c: var(--branch-stale); }
 .chip.conflict { --c: var(--branch-conflict); }
 .chip.discarded { --c: var(--branch-discarded); }
 .chip.new { --c: var(--diff-new); }

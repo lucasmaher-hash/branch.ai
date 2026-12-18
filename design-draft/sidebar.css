@@ -28,7 +28,6 @@
 /* Branch-Punkt = Farbe der Spur im Baum */
 .dot { width: 8px; height: 8px; margin: 0 4px; flex: none; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1.5px currentColor; }
 .dot.main { color: var(--branch-main); background: currentColor; }
-.dot.stale { color: var(--branch-stale); }
 .dot.conflict { color: var(--branch-conflict); }
 .dot.merged { color: var(--branch-merged); background: currentColor; }
 .dot.discarded { color: var(--branch-discarded); opacity: .6; }
