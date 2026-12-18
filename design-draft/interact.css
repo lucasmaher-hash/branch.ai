@@ -301,3 +301,8 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* Schmale Scrollbalken wie in der Desktop-App */
 .messages, .state-list, .mc-body, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
+
+/* Karten und Labels liegen über der SVG-Ebene, sonst fängt das SVG jeden Klick ab (18.12.2026) */
+.world .lane-heads { z-index: 1; }
+.world .lane-head.bcard, .world .lane-head.bmini { cursor: pointer; }
+.world.is-dragging .lane-head { cursor: grabbing; }
