@@ -238,8 +238,8 @@ function layoutLevels() {
   branches.forEach((b) => { if (b !== dragged) b.pos = 160 + (b.level - top) * LANE })
 }
 
-function renderTree() {
-  layoutLevels()
+function renderTree({ layout = true } = {}) {
+  if (layout) layoutLevels()
   const maxRow = Math.max(...branches.map((b) => Math.max(b.to, b.from, b.mergeRow ?? 0)))
   const w = Math.max(...branches.map((b) => tipX(b))) + 48
   const h = Math.max(...branches.map((b) => b.pos)) + 100
@@ -511,6 +511,20 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (drag.moved) { drag.b.pos = Math.max(LANE / 2, Math.round((drag.p0 + dy) / 4) * 4); renderTree(); world.classList.add('is-dragging') }
 })
+// Weiches Einrasten: alle Zeilen gleiten von der losgelassenen Lage auf ihre Etage (ease-out, 280 ms)
+let snapAnim = 0
+function animateSnap(from) {
+  const to = new Map(branches.map((b) => [b.id, b.pos]))
+  const D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280, t0 = performance.now()
+  cancelAnimationFrame(snapAnim)
+  const step = (now) => {
+    const k = D ? Math.min(1, (now - t0) / D) : 1, ease = 1 - Math.pow(1 - k, 3)
+    branches.forEach((b) => { const a = from.get(b.id) ?? to.get(b.id); b.pos = a + (to.get(b.id) - a) * ease })
+    renderTree({ layout: false })
+    snapAnim = k < 1 ? requestAnimationFrame(step) : 0
+  }
+  snapAnim = requestAnimationFrame(step)
+}
 canvas.addEventListener('pointerup', (e) => {
   if (drag?.kind === 'lane' && !drag.moved) openBranch(drag.b.id, e.metaKey)
   else if (drag?.kind === 'lane' && drag.b.id !== 'main') {
@@ -518,7 +532,8 @@ canvas.addEventListener('pointerup', (e) => {
     const b = drag.b, lvl = Math.round((b.pos - byId('main').pos) / LANE)
     if (b.parent === 'main' && lvl) b.side = Math.sign(lvl)
     b.prefLevel = lvl || b.side
-    drag = null; world.classList.remove('is-dragging'); render(); if (autoFit) fit({ animate: true }); return
+    const from = new Map(branches.map((o) => [o.id, o.pos]))
+    drag = null; world.classList.remove('is-dragging'); render(); animateSnap(from); if (autoFit) fit({ animate: true }); return
   }
   drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
 })

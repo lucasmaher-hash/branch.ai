@@ -21,7 +21,7 @@
 }
 .lane-name { font-size: var(--size-body); line-height: 1; font-weight: var(--weight-medium); color: var(--text-secondary); max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lane-head.is-active .lane-name { color: var(--text-primary); font-weight: var(--weight-semibold); }
-.lane-head.is-discarded { opacity: .6; }
+
 
 .graph { display: block; overflow: visible; }
 .graph .guides line { stroke: var(--alpha-1); stroke-width: 1; }
@@ -31,7 +31,7 @@
 .lane.active { --c: var(--branch-active); }
 .lane.merged { --c: var(--branch-merged); }
 .lane.conflict { --c: var(--branch-conflict); }
-.lane.discarded { --c: var(--branch-discarded); opacity: .4; }
+.lane.discarded { --c: var(--branch-discarded); }
 
 .lane .spine, .lane .edge { stroke: var(--c); stroke-width: 1.5; fill: none; stroke-linecap: round; }
 .lane.merged .spine { stroke-dasharray: 4 4; }

@@ -203,7 +203,7 @@
   font-size: var(--size-caption); font-weight: var(--weight-medium); white-space: nowrap;
   color: var(--branch-merged); background: color-mix(in srgb, var(--branch-merged) 10%, var(--bg-canvas));
 }
-.world .lane-head.bmini.discarded { color: var(--branch-discarded); background: color-mix(in srgb, var(--branch-discarded) 10%, var(--bg-canvas)); opacity: .7; }
+.world .lane-head.bmini.discarded { color: var(--branch-discarded); background: color-mix(in srgb, var(--branch-discarded) 10%, var(--bg-canvas)); }
 
 /* ---------- UI-Feinschliff (18.12.2026) ---------- */
 
@@ -317,7 +317,6 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   --branch-discarded: var(--text-muted);
 }
 .lane .node.merge-commit { fill: var(--c); stroke: var(--c); }
-.lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge { stroke: var(--text-secondary); }
 
 /* Tab-Leiste so hoch wie die obere Leiste: Rahmen und Schatten des aktiven Tabs werden nicht mehr abgeschnitten */
 .tabs { align-self: stretch; padding: 0 2px; }
