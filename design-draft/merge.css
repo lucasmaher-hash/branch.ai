@@ -1,5 +1,4 @@
 /* Merge-Dialog: kleine Box über der App, Grundform .dialog aus interact.css (Lucas, 18.12.2026) */
-#merge { background: #00000080; } /* dunkler als die übrigen Dialoge (Lucas, 18.12.2026) */
 .merge-dialog { gap: var(--gap-lg); outline: none; }
 .merge-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap-md); }
 .merge-dialog .merge-head strong { min-width: 0; line-height: var(--h-control); } /* auf Höhe des X, lange Namen brechen um */

@@ -473,11 +473,11 @@ $('#menu').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus() }
   else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true) }
 })
-const closeFork = () => { $('#fork-pop').hidden = true }
+const closeFork = () => closeScrim('#fork')
 const closeOverlays = () => { closeMenu(); closeFork() }
 
 // Offenes Fenster sperrt alles dahinter: Tab und Klicks bleiben im Fenster, beim Schließen kehrt der Fokus zurück
-const SCRIMS = ['#finder', '#settings', '#merge', '#dialog'], scrimBack = {}
+const SCRIMS = ['#finder', '#settings', '#fork', '#merge', '#dialog'], scrimBack = {}
 const scrimOpen = () => SCRIMS.some((id) => !$(id).hidden)
 const syncInert = () => { $('.topbar').inert = $('#window').inert = scrimOpen(); $('#settings').inert = !$('#dialog').hidden }
 function openScrim(id) { scrimBack[id] = document.activeElement; $(id).hidden = false; syncInert() }
@@ -854,11 +854,11 @@ function openFork(anchor) {
   const pop = $('#fork-pop')
   $('#fork-sub').textContent = `Kennt alles aus ${f.name}${upTo(f.to)}.`
   $('#fork-name').value = freeName('Neuer Branch')
-  pop.hidden = false
+  openScrim('#fork')
   // direkt unter dem Button, innerhalb der Fläche
   const b = anchor.getBoundingClientRect(), c = canvas.getBoundingClientRect()
-  pop.style.top = Math.min(b.bottom - c.top + 6, c.height - pop.offsetHeight - 8) + 'px'
-  pop.style.left = Math.max(8, Math.min(b.left - c.left, c.width - pop.offsetWidth - 8)) + 'px'
+  pop.style.top = c.top + Math.min(b.bottom - c.top + 6, c.height - pop.offsetHeight - 8) + 'px'
+  pop.style.left = c.left + Math.max(8, Math.min(b.left - c.left, c.width - pop.offsetWidth - 8)) + 'px'
   pop.style.right = 'auto'
   $('#fork-name').select()
 }
@@ -1159,6 +1159,7 @@ document.addEventListener('keydown', (e) => {
   if (!$('#dialog').hidden) return
   if (!$('#finder').hidden) return finderKey(e)
   if (!$('#merge').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeMerge() } return }
+  if (!$('#fork').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeFork() } return }
   if (!$('#settings').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeSettings() } return }
   if (e.metaKey && e.key === ',') { e.preventDefault(); return openSettings() }
   const run = e.metaKey && (e.code === 'KeyB' ? (e.altKey ? toggleRight : toggleLeft) : e.code === 'KeyO' ? openFinder
@@ -1337,7 +1338,7 @@ if (location.hash.includes('merge')) openMerge()
 // Maßgeblich ist die Nummer ?v= in index.html. Offene Chats und Vollbild bleiben, Angefangenes wird nie verworfen.
 const versionIn = (html) => html.match(/app\.js\?v=(\d+)/)?.[1]
 const VERSION = versionIn(document.documentElement.innerHTML)
-const isBusy = () => mergeJob || mergeRing || drag || picking || scrimOpen() || !$('#fork-pop').hidden || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
+const isBusy = () => mergeJob || mergeRing || drag || picking || scrimOpen() || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
 function reloadNow() {
   finishMerge()
   if (saveTimer) saveNow() // nur Ungespeichertes: ein alter Tab soll den Stand eines neueren nicht überschreiben

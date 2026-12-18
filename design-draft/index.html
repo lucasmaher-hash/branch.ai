@@ -10,13 +10,13 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218880100">
-<link rel="stylesheet" href="base.css?v=20261218880100">
-<link rel="stylesheet" href="shell.css?v=20261218880100">
-<link rel="stylesheet" href="tree.css?v=20261218880100">
-<link rel="stylesheet" href="chat.css?v=20261218880100">
-<link rel="stylesheet" href="merge.css?v=20261218880100">
-<link rel="stylesheet" href="interact.css?v=20261218880100">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218890000">
+<link rel="stylesheet" href="base.css?v=20261218890000">
+<link rel="stylesheet" href="shell.css?v=20261218890000">
+<link rel="stylesheet" href="tree.css?v=20261218890000">
+<link rel="stylesheet" href="chat.css?v=20261218890000">
+<link rel="stylesheet" href="merge.css?v=20261218890000">
+<link rel="stylesheet" href="interact.css?v=20261218890000">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -90,16 +90,6 @@
       </div>
 
 
-      <div class="popover" id="fork-pop" hidden>
-        <strong>Neuer Branch</strong>
-        <span class="pop-sub" id="fork-sub"></span>
-        <input id="fork-name" value="Neuer Branch" maxlength="60" aria-label="Name des Branches">
-        <div class="pop-actions">
-          <button class="btn btn-secondary" data-close-pop>Abbrechen</button>
-          <button class="btn btn-primary" id="fork-go">Abzweigen</button>
-        </div>
-      </div>
-
       <div class="empty-project" id="empty-project" hidden>
         <svg class="icon"><use href="#i-folder"/></svg>
         <strong id="empty-name"></strong>
@@ -152,6 +142,17 @@
     </div>
   </div>
 </div>
+<div class="scrim" id="fork" hidden>
+  <div class="popover" id="fork-pop" role="dialog" aria-modal="true" aria-label="Neuer Branch">
+    <strong>Neuer Branch</strong>
+    <span class="pop-sub" id="fork-sub"></span>
+    <input id="fork-name" value="Neuer Branch" maxlength="60" aria-label="Name des Branches">
+    <div class="pop-actions">
+      <button class="btn btn-secondary" data-close-pop>Abbrechen</button>
+      <button class="btn btn-primary" id="fork-go">Abzweigen</button>
+    </div>
+  </div>
+</div>
 <div class="scrim" id="merge" hidden>
   <div class="dialog merge-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="merge-title" aria-describedby="merge-note">
     <header class="merge-head"><strong id="merge-title"></strong><button class="icon-btn" id="merge-close" aria-label="Schließen" data-title="Schließen (Esc)"><svg class="icon"><use href="#i-x"/></svg></button></header>
@@ -173,7 +174,7 @@
     </div>
   </div>
 </div>
-<script src="data.js?v=20261218880100"></script>
-<script src="app.js?v=20261218880100"></script>
+<script src="data.js?v=20261218890000"></script>
+<script src="app.js?v=20261218890000"></script>
 </body>
 </html>
