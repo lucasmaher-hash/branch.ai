@@ -11,6 +11,7 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 720px; m
   border-bottom: 1px solid var(--border);
 }
 .topbar > .icon-btn { flex: none; }
+#home { margin-left: var(--gap-xs); } /* Mitte genau über dem Leisten-Button auf der Baumfläche */
 .tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-left: var(--gap-xs); }
 .tab {
   position: relative; height: 28px; max-width: 220px; flex: none;
