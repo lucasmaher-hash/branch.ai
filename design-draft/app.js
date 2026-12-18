@@ -216,7 +216,7 @@ function layoutLevels() {
   const main = byId('main'); if (!main) return
   const depth = (b) => (b.parent ? 1 + depth(byId(b.parent)) : 0)
   branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
-  const dragged = drag?.kind === 'lane' && drag.moved ? drag.b : null
+  const dragged = null // auch der gezogene Branch liegt immer auf einer Etage
   const taken = new Map() // Ebene → belegte Zeiträume
   main.level = 0; main.off = 0
   const ordered = branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
@@ -499,7 +499,7 @@ let drag = null
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   const head = e.target.closest('.lane-head')
-  if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sx: e.clientX, sy: e.clientY, p0: byId(head.dataset.id).pos, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch {} return }
+  if (head) { drag = { kind: 'lane', b: byId(head.dataset.id), sx: e.clientX, sy: e.clientY, p0: byId(head.dataset.id).pos, l0: byId(head.dataset.id).level, moved: false }; try { canvas.setPointerCapture(e.pointerId) } catch {} return }
   if (e.target.closest('button, input, .merge-card, .popover, .lane')) return
   drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, x0: view.x, y0: view.y }
   canvas.classList.add('is-panning'); try { canvas.setPointerCapture(e.pointerId) } catch {}
@@ -509,7 +509,24 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.kind === 'pan') { autoFit = false; view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
   const dy = (e.clientY - drag.sy) / view.z
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
-  if (drag.moved) { drag.b.pos = Math.max(LANE / 2, Math.round((drag.p0 + dy) / 4) * 4); renderTree(); world.classList.add('is-dragging') }
+  if (!drag.moved || drag.b.id === 'main') return
+  world.classList.add('is-dragging')
+  // Einrasten schon beim Ziehen: ab der halben Etagenhöhe gleitet der Branch auf die nächste Etage
+  const b = drag.b
+  let lvl = drag.l0 + Math.round(dy / LANE)
+  if (lvl === 0) lvl = b.parent === 'main' ? Math.sign(dy) || b.side : b.side
+  if (lvl === drag.lvl) return
+  drag.lvl = lvl
+  if (b.parent === 'main') b.side = Math.sign(lvl)
+  b.prefLevel = lvl
+  const shown = new Map(branches.map((o) => [o.id, o.pos]))
+  const m0 = branches.reduce((m, o) => Math.min(m, o.level), 0)
+  layoutLevels()
+  // Kommt oben eine Etage dazu oder fällt weg, verschiebt sich alles: Ansicht gegenrechnen, damit der Baum ruhig bleibt
+  const shift = (m0 - branches.reduce((m, o) => Math.min(m, o.level), 0)) * LANE
+  const from = new Map(branches.map((o) => [o.id, shown.get(o.id) + shift]))
+  if (shift) { view.y -= shift * view.z; applyView() }
+  animateSnap(from)
 })
 // Weiches Einrasten: alle Zeilen gleiten von der losgelassenen Lage auf ihre Etage (ease-out, 280 ms)
 let snapAnim = 0
@@ -527,13 +544,9 @@ function animateSnap(from) {
 }
 canvas.addEventListener('pointerup', (e) => {
   if (drag?.kind === 'lane' && !drag.moved) openBranch(drag.b.id, e.metaKey)
-  else if (drag?.kind === 'lane' && drag.b.id !== 'main') {
-    // Loslassen rastet auf die nächste Etage ein; ganz außen frei wählbar, nach innen begrenzt durch den Eltern-Branch
-    const b = drag.b, lvl = Math.round((b.pos - byId('main').pos) / LANE)
-    if (b.parent === 'main' && lvl) b.side = Math.sign(lvl)
-    b.prefLevel = lvl || b.side
-    const from = new Map(branches.map((o) => [o.id, o.pos]))
-    drag = null; world.classList.remove('is-dragging'); render(); animateSnap(from); if (autoFit) fit({ animate: true }); return
+  else if (drag?.kind === 'lane' && drag.moved) {
+    // Etage steht schon fest (beim Ziehen eingerastet): nur speichern und Ansicht anpassen
+    drag = null; world.classList.remove('is-dragging'); save(); if (autoFit) fit({ animate: true }); return
   }
   drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
 })
