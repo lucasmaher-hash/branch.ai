@@ -479,3 +479,13 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   font-size: var(--size-body); line-height: var(--lh-body); color: var(--text-primary);
 }
 .side-state .state-row .diff-src { text-align: left; }
+
+/* Pane-Titel bekommt beim Hover eine eigene Fläche, getrennt vom Chevron (Lucas, 18.12.2026). Doppelklick benennt um. */
+.pane-head .title {
+  height: var(--h-control); display: inline-flex; align-items: center;
+  padding: 0 var(--pad-sm); margin-left: calc(var(--pad-sm) * -1);
+  border-radius: var(--radius); cursor: default;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.pane-head .title:hover { background: var(--alpha-1); }
