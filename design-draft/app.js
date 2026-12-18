@@ -321,6 +321,7 @@ function paneChat(b, i) {
     if (m.r === 'user') return `<div class="msg user" data-round="${r}">${m.t}</div>`
     return `<div class="msg claude${m.typing ? ' typing' : ''}">${m.t}${m.chips ? `<div class="results">${m.chips.map(([c, l]) => `<span class="chip ${c}">${esc(l)}</span>`).join('')}</div>` : ''}</div>`
   }).join('')
+    : readOnly(b) ? '<div class="empty-pane"><h3>Hier wurde nichts geschrieben.</h3><p>Dieser Branch war beim Merge noch leer.</p></div>'
     : (p ? `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p.name)}${upTo(b.fork)}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
       : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
