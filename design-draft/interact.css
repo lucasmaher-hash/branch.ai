@@ -489,3 +489,16 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   transition: background var(--dur-fast) var(--ease-out);
 }
 .pane-head .title:hover { background: var(--alpha-1); }
+
+/* Chat im Vollbild: Baum und Ziehgriff ausgeblendet, Text mittig in Lesebreite (Lucas, 18.12.2026) */
+.window.chat-full { grid-template-columns: var(--left-w) 0px 0px minmax(0, 1fr); }
+.window.chat-full .stage, .window.chat-full .grip { visibility: hidden; }
+.window.chat-full .pane .messages { padding-inline: max(var(--pad-xl), calc((100% - 760px) / 2)); }
+.window.chat-full .pane .composer, .window.chat-full .pane .composer-foot { width: min(760px, calc(100% - 2 * var(--pad-lg))); margin-inline: auto; }
+
+/* Schmale Panes im Split: Fußzeile bricht nicht um, Aufwand und Regler fallen zuerst weg */
+.pane { container: pane / inline-size; }
+.foot-btn { white-space: nowrap; flex: none; }
+.composer-foot { min-width: 0; overflow: hidden; }
+@container pane (max-width: 440px) { .foot-effort, .foot-meter { display: none; } }
+@container pane (max-width: 360px) { .foot-model { display: none; } }

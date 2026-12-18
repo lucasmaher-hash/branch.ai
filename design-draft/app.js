@@ -391,12 +391,20 @@ function paneChat(b, i) {
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
       <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
-        <button class="icon-btn" data-menu="${i}" title="Mehr">${icon('more')}</button>
-        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}
+        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}
+        <button class="icon-btn" data-split-pick="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Zweiten Chat daneben öffnen" data-title="Chat daneben öffnen">${icon('split')}</button>
+        ${i === panes.length - 1 ? fullBtn() : ''}${hideRight(i)}
       </div>
     </header>
     <div class="messages">${list}</div>
     ${composer}`
+}
+// Vollbild: der Chat nimmt die ganze Fläche ein, der Baum verschwindet. Nochmal klicken holt ihn zurück.
+const fullBtn = () => { const on = $('#window').classList.contains('chat-full'); return `<button class="icon-btn${on ? ' is-on' : ''}" data-full aria-pressed="${on}" aria-label="Chat im Vollbild" data-title="${on ? 'Vollbild beenden' : 'Chat im Vollbild'}">${icon('full')}</button>` }
+function toggleFull(force) {
+  const w = $('#window'), on = force ?? !w.classList.contains('chat-full')
+  w.classList.toggle('chat-full', on); if (on) w.classList.remove('right-closed')
+  renderPanes()
 }
 const hideRight = (i) => (i === panes.length - 1 ? `<button class="icon-btn" data-toggle="right" title="Rechte Leiste ausblenden (⌥⌘B)">${icon('sidebar-right')}</button>` : '')
 const autosize = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px' }
@@ -438,11 +446,6 @@ function openBranch(id, newPane = false) {
   else { if (newPane) toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen'); panes[focus] = target }
   if (!$('#merge').hidden && draft?.b.id !== id) closeMerge()
   render()
-}
-function openState() {
-  stateShown = true
-  if ($('#window').classList.contains('left-closed')) toggleLeft()
-  renderSidebar()
 }
 
 // ---------- Toast, Menü, Tooltip ----------
@@ -795,14 +798,15 @@ $('#panes').addEventListener('click', (e) => {
     openMenu(t, list.map((o) => [label(o), () => { focus = i; openBranch(o.id) }]), 'left')
     $('#menu').querySelectorAll('.menu-item')[list.findIndex((o) => o.id === cur)]?.focus() // Fokus auf dem offenen Chat
   }
-  else if (t.dataset.menu != null) {
+  else if (t.dataset.splitPick != null) {
+    // Split: Menü mit allen Chats, die noch nicht offen sind; Auswahl öffnet sich in einer Pane daneben
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
-    const i = +t.dataset.menu, b = byId(panes[i].id)
-    const items = [['In neuer Pane öffnen', () => openBranch(b.id, true)], ['Projekt-Stand öffnen', openState], ['Umbenennen', () => startRename(i)]]
-    if (!readOnly(b) && b.state !== 'main') items.push('-', ['Verwerfen', () => discard(b), true])
-    items.push('-', ['Demo zurücksetzen …', () => confirmDialog({ title: 'Demo zurücksetzen?', text: 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', ok: 'Zurücksetzen' }).then((ok) => ok && resetDemo()), true])
-    openMenu(t, items)
+    const open = new Set(panes.map((p) => p.id))
+    const list = [byId('main'), ...branches.filter((o) => o.id !== 'main' && hasCard(o)), ...branches.filter((o) => !hasCard(o))].filter((o) => !open.has(o.id))
+    if (!list.length) return toast('Alle Chats sind schon offen')
+    openMenu(t, list.map((o) => [`<span class="switch-name">${esc(o.name)}</span>${o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`, () => { focus = +t.dataset.splitPick; openBranch(o.id, true) }]))
   }
+  else if (t.dataset.full != null) toggleFull()
 })
 function discard(b) {
   const prev = { state: b.state }
@@ -919,11 +923,11 @@ $('#start-chat').onclick = () => startProject(projects[activeProject].name)
 $('#open-state').addEventListener('click', () => { stateShown = !stateShown; renderSidebar() })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
-  if (!e.target.closest('#menu, [data-menu], [data-switch]')) closeMenu()
+  if (!e.target.closest('#menu, [data-split-pick], [data-switch]')) closeMenu()
   if (!e.target.closest('#fork-pop, [data-foot-fork], [data-port-fork]')) closeFork()
 })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
-const toggleRight = () => { $('#window').classList.toggle('right-closed'); updateToolbar() }
+const toggleRight = () => { const w = $('#window'); if (w.classList.contains('chat-full')) toggleFull(false); w.classList.toggle('right-closed'); updateToolbar() }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
 // Hell / Dunkel: Icon zeigt, wohin der Klick schaltet; Wahl bleibt gespeichert
 // Erscheinungsbild: hell, dunkel oder wie das System. 'system' folgt prefers-color-scheme auch später noch.
