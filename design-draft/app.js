@@ -400,7 +400,6 @@ function renderTree({ layout = true, dur = 320 } = {}) {
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       <div class="card-ports">
         <button class="card-port" data-port-fork="${b.id}" aria-label="Von ${esc(b.name)} abzweigen" data-title="Abzweigen">${icon('branch')}</button>
-        ${b.id !== 'main' ? `<button class="card-port" data-port-merge="${b.id}" aria-label="${esc(b.name)} mergen" ${isEmptyBranch(b) ? 'aria-disabled="true" data-title="Noch leer, nichts zu mergen"' : 'data-title="Mergen"'}>${icon('merge')}</button>` : ''}
       </div>
     </div>` : `
     <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${shown.get(b.id).x0 - 6}px; top:${shown.get(b.id).y + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join(''))
@@ -607,7 +606,7 @@ function fit({ animate, dur = 320 } = {}) {
   const z = Math.max(0.1, Math.min(1.4, (r.width - 48) / w, availH / h))
   moveView({ z, x: (r.width - w * z) / 2, y: 56 + Math.max(0, (availH - h * z) / 2) }, animate ? dur : 0)
 }
-// Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreisen rechts daneben zu sehen ist
+// Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreis rechts daneben zu sehen ist
 function reveal(b, dur) {
   const g = geo.get(b.id), r = canvas.getBoundingClientRect()
   if (autoFit || r.width < 120) return
@@ -1310,8 +1309,8 @@ document.addEventListener('selectstart', (e) => { if (!editable(e.target)) e.pre
 canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.preventDefault() })
 
 // ---------- Karten-Ports und Merge-Auswahl (Lucas, 18.12.2026) ----------
-// Hover über eine Karte zeigt rechts zwei Kreise: oben Abzweigen, unten Mergen.
-// Mergen dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
+// Hover über eine Karte zeigt rechts einen Kreis zum Abzweigen. Gemergt wird per Ziehen auf eine andere Karte (Lucas, 18.12.2026).
+// Mergen unter dem Eingabefeld dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
 let swallowClick = false // der Klick, der die Auswahl abbricht, soll keine Linie darunter öffnen
 function startPick(src) {
   if (isEmptyBranch(src)) return emptyHint(src)
@@ -1346,6 +1345,5 @@ document.addEventListener('pointerdown', (e) => {
     openBranch(port.dataset.portFork)
     openFork({ getBoundingClientRect: () => ({ left: r.right + 8, bottom: r.top - 6 }) })
   }
-  else if (port.dataset.portMerge) startPick(byId(port.dataset.portMerge))
 }, true)
 document.addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') { e.stopPropagation(); endPick() } }, true)

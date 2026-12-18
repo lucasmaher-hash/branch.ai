@@ -324,7 +324,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 input::selection, textarea::selection { background: color-mix(in srgb, var(--fill-accent) 25%, transparent); }
 .world, .world *, #graph { -webkit-user-drag: none; }
 
-/* Karten-Ports: beim Hovern rechts zwei Kreise, oben Abzweigen, unten Mergen (Lucas, 18.12.2026) */
+/* Karten-Ports: beim Hovern rechts ein Kreis zum Abzweigen (Lucas, 18.12.2026) */
 .card-ports {
   position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
   padding-left: 10px; /* Brücke, damit der Hover beim Weg zum Kreis nicht abreißt */
@@ -508,9 +508,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 @container pane (max-width: 360px) { .foot-model { display: none; } }
 
 /* Nichts zu mergen: Button bleibt lesbar, ein Klick erklärt, warum (Lucas, 18.12.2026) */
-.foot-btn[aria-disabled="true"], .card-port[aria-disabled="true"] { opacity: .4; cursor: default; }
+.foot-btn[aria-disabled="true"] { opacity: .4; cursor: default; }
 .foot-btn[aria-disabled="true"]:hover { background: none; }
-.card-port[aria-disabled="true"]:hover { transform: none; }
 
 /* Karte auf den Chat ziehen: Zielfläche und Namensschild (Lucas, 18.12.2026, Vorbild Claude Desktop) */
 .drop-zone {
