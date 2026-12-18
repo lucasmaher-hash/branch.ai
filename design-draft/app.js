@@ -8,7 +8,7 @@ const LANE = 120, STEP = 120, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
 const t = (r) => T0 + r * STEP
 const clip = (text, n) => { const s = text.replace(/\s+/g, ' ').trim(); return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + ' …' } // kürzt an der Wortgrenze
 const plain = (html) => Object.assign(document.createElement('div'), { innerHTML: html }).textContent
-const entries = (n) => `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}`
+const entries = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'keine neuen Einträge')
 
 // state: main · open · conflict · merged · discarded. Beispieldaten und Textbausteine stehen in data.js
 let branches, messages, stateEntries, proposals, drafts
@@ -50,9 +50,8 @@ const tipRow = (b) => Math.max(b.from, b.to)
 // Runde = Punkt im Baum = Nutzer-Nachricht oder Merge im Chat
 const roundsOf = (b) => (messages[b.id] || []).filter((m) => m.r !== 'claude')
 const upTo = (r) => (r > 0 ? ` bis Runde ${r}` : '')
-// Ohne eigene Runde gibt es nichts zu mergen (Lucas, 18.12.2026). Main selbst wird nie gemergt
+// Ohne eigene Runde. Mergen geht trotzdem, es kommt nur nichts in den Projekt-Stand (Lucas, 18.12.2026)
 const isEmptyBranch = (b) => b.to < b.from
-const emptyHint = (b) => toast(`${b.name} ist noch leer: erst eine Nachricht schreiben, dann mergen`)
 const KNOWS = 'Kennt alles aus ', LAST = 'Zuletzt: ' // Hinweise auf der Karte, keine Ergebnisse: gehen nie in den Projekt-Stand
 const NOTHING = 'Noch keine Einträge'
 const isHint = (n) => n.startsWith(KNOWS) || n.startsWith(LAST) || n === NOTHING
@@ -173,11 +172,10 @@ let bornId = null // gerade abgezweigter Branch, seine Karte blendet ein
 let picking = null // Quelle, solange ein Merge-Ziel gewählt wird
 // Mehrere Karten wählen: ⇧- oder ⌘-Klick. Zieht man eine davon auf eine andere Karte, gehen alle mit (Lucas, 18.12.2026)
 const selected = new Set()
-const canMerge = (b) => b.id !== 'main' && hasCard(b) && !isEmptyBranch(b)
+const canMerge = (b) => b.id !== 'main' && hasCard(b)
 const withSelected = (b) => (selected.has(b.id) ? branches.filter((x) => selected.has(x.id)) : [b])
 function toggleSelect(b) {
   if (b.id === 'main') return toast('Main ist nur Ziel: andere Karten wählen und darauf ziehen')
-  if (!canMerge(b)) return emptyHint(b)
   if (!selected.delete(b.id)) selected.add(b.id)
   renderTree({ layout: false })
 }
@@ -324,7 +322,7 @@ function paneChat(b, i) {
         <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>
       <div class="composer-foot">
         <button class="foot-btn" type="button" data-foot-fork="${i}" data-title="Neuen Branch von ${esc(b.name)} abzweigen">${icon('branch')}Abzweigen</button>
-        ${b.id !== 'main' ? `<button class="foot-btn" type="button" data-foot-merge="${i}" ${isEmptyBranch(b) ? 'aria-disabled="true" data-title="Noch leer, nichts zu mergen"' : `data-title="${esc(b.name)} in einen anderen Chat mergen"`}>${icon('merge')}Mergen</button>` : ''}
+        ${b.id !== 'main' ? `<button class="foot-btn" type="button" data-foot-merge="${i}" data-title="${esc(b.name)} in einen anderen Chat mergen">${icon('merge')}Mergen</button>` : ''}
         <button class="foot-btn foot-model" type="button" data-model="${i}" aria-haspopup="menu" aria-expanded="false" data-title="Modell und Aufwand">${MODELS[modelOf(b)]} <span class="foot-effort">${EFFORTS[effortOf(b)][0]}</span><span class="foot-meter" aria-hidden="true"><span style="width:${EFFORTS[effortOf(b)][1]}%"></span></span></button>
       </div>`
   return `
@@ -682,7 +680,6 @@ canvas.addEventListener('pointerup', (e) => {
     endDrag()
     settle = f && { id: b.id, ...f }; settleFloat(b, f)
     if (split) dropSplit(split, b.id)
-    else if (target && isEmptyBranch(b)) emptyHint(b)
     else if (target) {
       pulse(target)
       const all = withSelected(b)
@@ -730,7 +727,7 @@ const mergedName = (m) => (m.ids ? nameList(m.ids.map(byId).filter(Boolean)) : b
 // src: ein Branch oder mehrere (Auswahl, „Alle mergen“)
 function openMerge(src, target) {
   const list = [src || focusedBranch()].flat().filter((b) => b && b.id !== 'main' && b !== target); if (!list.length) return
-  const sources = list.filter(canMerge); if (!sources.length) return emptyHint(list[0])
+  const sources = list.filter(canMerge); if (!sources.length) return
   draft = { sources, into: target || byId(sources[0].parent) }
   closeOverlays(); hideTip()
   $('#merge-title').textContent = `${nameList(sources)} in ${draft.into.name} mergen`
@@ -745,6 +742,7 @@ const closeMerge = () => closeScrim('#merge')
 // Bei einem Konflikt gilt der Wert aus dem Branch, der alte bleibt in jeder Stufe daneben lesbar: nichts verschwindet still.
 // Stufen: short = nur Entscheidungen und Änderungen, normal = alle Ergebnisse, full = dazu frühere Werte und Verlauf
 function mergeEntries(b, level) {
+  if (isEmptyBranch(b)) return []
   // Ohne vorbereiteten Vorschlag, z. B. wenn im Branch nur gefragt wurde: Notizen des Branches als neue Einträge
   const notes = (b.notes || []).filter((n) => !isHint(n))
   const { items, conflict } = proposals[b.id] || { items: (notes.length ? notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
@@ -876,7 +874,7 @@ $('#panes').addEventListener('click', (e) => {
     renderTree(); updateToolbar()
     wasFull ? Promise.allSettled($('#window').getAnimations().map((a) => a.finished)).then(open) : open() // erst aufklappen lassen, dann neben dem Button öffnen
     return }
-  if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); if (isEmptyBranch(b)) return emptyHint(b); showTree(); startPick(b); return }
+  if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); showTree(); startPick(b); return }
   if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
     // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
@@ -1338,7 +1336,6 @@ canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.prevent
 // Mergen unter dem Eingabefeld dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
 let swallowClick = false // der Klick, der die Auswahl abbricht, soll keine Linie darunter öffnen
 function startPick(src) {
-  if (isEmptyBranch(src)) return emptyHint(src)
   closeOverlays(); closeMerge(); selected.clear()
   picking = src
   canvas.classList.add('is-picking')
