@@ -173,7 +173,6 @@ const view = { x: 24, y: 40, z: 1 }
 let autoFit = true // true, bis man selbst verschiebt oder zoomt: dann passt sich der Baum nicht mehr von allein an
 let panes = [{ type: 'chat', id: 'texte' }]
 let focus = 0
-let lastChatId = 'texte'
 const drafts = {} // angefangene Nachrichten je Branch, überleben jedes Neuzeichnen
 const focusedBranch = () => (panes[focus]?.type === 'chat' ? byId(panes[focus].id) : null)
 
@@ -355,8 +354,14 @@ function renderTree({ layout = true } = {}) {
     <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join(''))
 }
 
+// Projekt-Stand (state.md) klappt in der linken Leiste auf, nicht als Pane rechts (Lucas, 18.12.2026)
+let stateShown = false
 function renderSidebar() {
   renderTabs()
+  const groups = [['Entscheidung', 'Entscheidungen'], ['Ergebnis', 'Ergebnisse'], ['Daten', 'Daten']]
+  $('#side-state').innerHTML = stateShown ? groups.map(([g, h]) => `<section><h3>${h}</h3>${stateEntries.filter((e) => e.kind === g).map((e) => `
+    <div class="state-row${e.fresh ? ' is-fresh' : ''}"><span>${e.text}</span><span class="diff-src">${esc(e.src)}</span></div>`).join('')}</section>`).join('') : ''
+  $('#open-state').classList.toggle('is-active', stateShown); $('#open-state').setAttribute('aria-expanded', stateShown)
 }
 
 // ---------- Panes ----------
@@ -394,18 +399,6 @@ function paneChat(b, i) {
     ${composer}`
 }
 const hideRight = (i) => (i === panes.length - 1 ? `<button class="icon-btn" data-toggle="right" title="Rechte Leiste ausblenden (⌥⌘B)">${icon('sidebar-right')}</button>` : '')
-function paneState(i) {
-  const groups = ['Entscheidung', 'Ergebnis', 'Daten']
-  return `
-    <header class="titlebar pane-head">
-      <div class="titlebar-title"><span class="title">Projekt-Stand</span></div>
-      <div class="titlebar-actions">${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Pane schließen">${icon('x')}</button>` : ''}${hideRight(i)}</div>
-    </header>
-    <div class="state-list">
-      ${groups.map((g) => `<section><h3>${{ Entscheidung: 'Entscheidungen', Ergebnis: 'Ergebnisse', Daten: 'Daten' }[g]}</h3>${stateEntries.filter((e) => e.kind === g).map((e) => `
-        <div class="state-row${e.fresh ? ' is-fresh' : ''}"><span>${e.text}</span><span class="diff-src">${esc(e.src)}</span></div>`).join('')}</section>`).join('')}
-    </div>`
-}
 const autosize = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px' }
 function renderPanes() {
   const host = $('#panes')
@@ -418,7 +411,7 @@ function renderPanes() {
     const m = el.querySelector('.messages'); if (!m) return
     scroll[el.dataset.bid] = m.scrollHeight - m.scrollTop - m.clientHeight < 24 ? null : m.scrollTop
   })
-  host.innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id || 'state'}">${p.type === 'state' ? paneState(i) : paneChat(byId(p.id), i)}</section>`).join('')
+  host.innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id}">${paneChat(byId(p.id), i)}</section>`).join('')
   host.querySelectorAll('.pane').forEach((el) => { const m = el.querySelector('.messages'); if (m) m.scrollTop = scroll[el.dataset.bid] ?? m.scrollHeight })
   host.querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))
   if (focusId) { const ta = host.querySelector(`.composer[data-id="${focusId}"] textarea`); if (ta) { ta.focus(); ta.setSelectionRange(caret, caret) } }
@@ -427,9 +420,6 @@ function renderPanes() {
 function updateToolbar() {
   $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
   const f = focusedBranch()
-  if (f) lastChatId = f.id
-  const stateOpen = panes.some((p) => p.type === 'state') && !$('#window').classList.contains('right-closed')
-  $('#open-state').classList.toggle('is-active', stateOpen); $('#open-state').setAttribute('aria-pressed', stateOpen)
 }
 const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
 const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - 6 - 360) / 360))
@@ -450,12 +440,9 @@ function openBranch(id, newPane = false) {
   render()
 }
 function openState() {
-  $('#window').classList.remove('right-closed')
-  const i = panes.findIndex((p) => p.type === 'state')
-  if (i >= 0) focus = i
-  else if (panes.length < maxPanes()) { panes.push({ type: 'state' }); focus = panes.length - 1; fitPaneWidth() }
-  else panes[focus] = { type: 'state' }
-  render()
+  stateShown = true
+  if ($('#window').classList.contains('left-closed')) toggleLeft()
+  renderSidebar()
 }
 
 // ---------- Toast, Menü, Tooltip ----------
@@ -909,14 +896,8 @@ function startProject(name) {
 $('#start-chat').onclick = () => startProject(projects[activeProject].name)
 
 // ---------- Projektleiste, Titelleiste, Tastatur ----------
-// state.md schaltet um: offen → schließen (letzter Chat kommt zurück), zu → öffnen
-$('#open-state').addEventListener('click', () => {
-  const i = panes.findIndex((p) => p.type === 'state')
-  if (i < 0 || $('#window').classList.contains('right-closed')) return openState()
-  if (panes.length > 1) { panes.splice(i, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth() }
-  else { panes[0] = { type: 'chat', id: byId(lastChatId) ? lastChatId : 'main' }; focus = 0 }
-  render()
-})
+// state.md klappt den Projekt-Stand in der linken Leiste auf und zu
+$('#open-state').addEventListener('click', () => { stateShown = !stateShown; renderSidebar() })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
   if (!e.target.closest('#menu, [data-menu], [data-switch]')) closeMenu()

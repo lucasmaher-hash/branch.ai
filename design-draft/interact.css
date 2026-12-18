@@ -100,9 +100,6 @@
 }
 
 /* Projekt-Stand */
-.state-list { flex: 1; overflow: auto; padding: var(--pad-lg) var(--pad-xl) var(--pad-xl); }
-.state-list section + section { margin-top: var(--gap-lg); }
-.state-list h3 { font-size: var(--size-footnote); font-weight: var(--weight-medium); color: var(--text-muted); margin-bottom: var(--gap-xs); }
 .state-row {
   display: flex; justify-content: space-between; align-items: baseline; gap: var(--gap-md);
   padding: var(--pad-sm) var(--pad-md); border-radius: var(--radius);
@@ -296,7 +293,7 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .empty-project strong { font: var(--weight-regular) var(--size-voice-title)/var(--lh-voice-title) var(--font-voice); }
 
 /* Schmale Scrollbalken wie in der Desktop-App */
-.messages, .state-list, .mc-body, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
+.messages, .side-state, .mc-body, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
 
 /* Karten und Labels liegen über der SVG-Ebene, sonst fängt das SVG jeden Klick ab (18.12.2026) */
 .world .lane-heads { z-index: 1; }
@@ -475,3 +472,13 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 }
 .sb-state:hover { background: var(--bg-hover); color: var(--text-primary); }
 .sb-state.is-active { background: var(--bg-active); color: var(--text-primary); font-weight: var(--weight-medium); }
+
+/* Projekt-Stand in der linken Leiste: Text oben, Quelle klein darunter */
+.side-state { padding: var(--gap-xs) 0 var(--pad-lg); }
+.side-state section + section { margin-top: var(--gap-lg); }
+.side-state h3 { padding: 0 var(--pad-md); margin-bottom: var(--gap-xs); font-size: var(--size-footnote); font-weight: var(--weight-medium); color: var(--text-muted); }
+.side-state .state-row {
+  flex-direction: column; align-items: stretch; gap: 2px;
+  font-size: var(--size-body); line-height: var(--lh-body); color: var(--text-primary);
+}
+.side-state .state-row .diff-src { text-align: left; }
