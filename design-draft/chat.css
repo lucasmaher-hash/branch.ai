@@ -43,7 +43,7 @@
   width: 100%; resize: none; border: 0; outline: none; background: none;
   font: var(--size-prose)/var(--lh-prose) var(--font-ui); color: var(--text-primary);
 }
-.composer textarea::placeholder { color: var(--text-muted); }
+.composer textarea::placeholder { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer-bar { display: flex; align-items: center; gap: var(--gap-sm); margin-top: var(--gap-xs); }
 .model { margin-left: auto; font-size: var(--size-footnote); color: var(--text-muted); }
 .send {

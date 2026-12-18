@@ -484,10 +484,18 @@ function updateToolbar() {
   const f = focusedBranch()
 }
 const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
-const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - 6 - 360) / 360))
+// Drei Chats nebeneinander passen ab 1024 px Fensterbreite (Lucas, 18.12.2026): Wird es eng,
+// geben erst der Baum und dann die Panes nach, zuletzt klappt die linke Leiste ein. Mehr als drei nur, wenn alle bequem Platz haben.
+const PANE_OK = 360, PANE_SNUG = 300, PANE_TIGHT = 256, TREE_OK = 360, TREE_SNUG = 300, TREE_TIGHT = 240, GRIP = 6
+let treeMin = TREE_OK
+const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - GRIP - TREE_OK) / PANE_OK), Math.min(3, Math.floor((innerWidth - GRIP - TREE_TIGHT) / PANE_TIGHT)))
 function fitPaneWidth() {
-  const free = innerWidth - leftW() - 6 - 360
-  $('#window').style.setProperty('--chat-w', Math.min(free, panes.length * 420 + (panes.length === 1 ? 20 : 0)) + 'px')
+  const n = panes.length, room = (tree) => (innerWidth - leftW() - GRIP - tree) / n
+  if (n > 1 && leftW() && room(TREE_TIGHT) < PANE_TIGHT) $('#window').classList.add('left-closed')
+  treeMin = n === 1 || room(TREE_OK) >= PANE_OK ? TREE_OK : room(TREE_SNUG) >= PANE_SNUG ? TREE_SNUG : TREE_TIGHT
+  const w = $('#window').style
+  w.setProperty('--pane-min', treeMin + 'px')
+  w.setProperty('--chat-w', Math.min(n * room(treeMin), n * 420 + (n === 1 ? 20 : 0)) + 'px')
 }
 function render() { renderTree(); renderSidebar(); renderPanes(); save() }
 
@@ -495,9 +503,9 @@ function openBranch(id, newPane = false) {
   $('#window').classList.remove('right-closed')
   const target = { type: 'chat', id }
   const existing = panes.findIndex((p) => p.type === 'chat' && p.id === id)
-  if (existing >= 0 && !newPane) focus = existing
+  if (existing >= 0) focus = existing // schon offen: hinspringen statt verdoppeln
   else if (newPane && panes.length < maxPanes()) { panes.push(target); focus = panes.length - 1; fitPaneWidth() }
-  else { if (newPane) toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen'); panes[focus] = target }
+  else { if (newPane) toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen'); panes[focus] = target }
   if (!$('#merge').hidden && draft?.b.id !== id) closeMerge()
   render()
 }
@@ -936,7 +944,7 @@ $('#panes').addEventListener('click', (e) => {
     wasFull ? Promise.allSettled($('#window').getAnimations().map((a) => a.finished)).then(open) : open() // erst aufklappen lassen, dann neben dem Button öffnen
     return }
   if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); if (isEmptyBranch(b)) return emptyHint(b); showTree(); startPick(b); return }
-  if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
+  if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
     // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
@@ -1079,7 +1087,10 @@ document.addEventListener('click', (e) => {
 })
 // Beim Drücken schließen, nicht beim Klick: Das Popover kann unter dem Zeiger aufgehen, dann zählte schon das Loslassen als Klick daneben
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#fork-pop, [data-foot-fork]')) closeFork() })
-const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
+const toggleLeft = () => {
+  const opened = !$('#window').classList.toggle('left-closed'); fitPaneWidth()
+  if (opened && !leftW()) toast('Kein Platz für die linke Leiste: erst einen Chat schließen')
+}
 const toggleRight = () => { const w = $('#window'); if (w.classList.contains('chat-full')) toggleFull(false); w.classList.toggle('right-closed'); updateToolbar() }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
 // Hell / Dunkel: Icon zeigt, wohin der Klick schaltet; Wahl bleibt gespeichert
@@ -1151,7 +1162,7 @@ $('#grip').addEventListener('pointerdown', (e) => {
   e.preventDefault()
   const sx = e.clientX, w0 = $('#panes').getBoundingClientRect().width
   document.body.classList.add('is-resizing')
-  const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - 400 - leftW(), Math.max(360 * panes.length, w0 + sx - m.clientX)) + 'px')
+  const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - leftW() - GRIP - treeMin, Math.max((panes.length > 1 ? PANE_TIGHT : PANE_OK) * panes.length, w0 + sx - m.clientX)) + 'px')
   const up = () => { document.body.classList.remove('is-resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
 })
