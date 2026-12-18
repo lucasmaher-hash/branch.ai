@@ -28,7 +28,7 @@
 }
 .card-check .icon { width: 10px; height: 10px; stroke-width: 2.5; }
 
-/* Nach dem Merge: das Blau läuft zweimal um die Zielkarte, wie beim Laden (Lucas, 18.12.2026) */
+/* Merge läuft: das Blau kreist wie beim Laden, erst um die Quellen (kompaktieren), dann um das Ziel (einfügen) (Lucas, 18.12.2026) */
 @property --ring { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .world .lane-heads .lane-head.bcard.is-loading { box-shadow: 0 0 0 1px var(--border), var(--shadow-md); }
 .bcard.is-loading::after {
@@ -36,7 +36,7 @@
   border-radius: calc(var(--radius-panel) + 2px);
   background: conic-gradient(from var(--ring), transparent 35%, var(--fill-accent) 95%, transparent);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: ring-run 1s linear 2 both;
+  animation: ring-run 1.2s linear infinite;
 }
 @keyframes ring-run { to { --ring: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .bcard.is-loading::after { animation: none; background: var(--fill-accent); } }
