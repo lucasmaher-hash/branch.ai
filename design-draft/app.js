@@ -372,8 +372,12 @@ function paneChat(b, i) {
       : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
     ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(mergeTarget(b).name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
-    : `<form class="composer" data-send="${i}" data-id="${b.id}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
-        <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></div></form>`
+    : `<form class="composer composer-line" data-send="${i}" data-id="${b.id}">
+        <button class="composer-btn" type="button" data-dummy="Anhänge" aria-label="Anhang hinzufügen" data-title="Anhang hinzufügen">${icon('plus')}</button>
+        <textarea rows="1" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
+        <button class="composer-btn" type="button" data-dummy="Sprachmodus" aria-label="Sprachmodus" data-title="Sprachmodus">${icon('wave')}</button>
+        <button class="composer-btn" type="button" data-dummy="Diktieren" aria-label="Diktieren" data-title="Diktieren">${icon('mic')}</button>
+        <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>`
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
@@ -776,6 +780,7 @@ $('#panes').addEventListener('click', (e) => {
   const comp = e.target.closest('.composer')
   if (comp && !e.target.closest('button, textarea')) comp.querySelector('textarea').focus()
   const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.dummy) { toast(`${t.dataset.dummy}: im Entwurf nur Attrappe`); return }
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {

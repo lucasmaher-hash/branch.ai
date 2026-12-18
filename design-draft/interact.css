@@ -392,3 +392,31 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 #menu .menu-item .switch-check .icon { width: 14px; height: 14px; }
 #menu .menu-item .switch-name { flex: 1; }
 #menu .menu-item .switch-state { margin-left: var(--gap-md); color: var(--text-muted); font-size: var(--size-footnote); }
+
+/* Eingabefeld als einzeilige Leiste: Plus links, Text, rechts Sprachmodus, Diktieren, Senden (Lucas, 18.12.2026) */
+.composer.composer-line {
+  display: flex; align-items: center; gap: var(--gap-xs);
+  padding: var(--pad-sm);
+  min-height: 52px;
+  border-radius: var(--radius-composer-line);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+}
+.composer.composer-line:focus-within { box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-md); }
+.composer-line textarea {
+  flex: 1; min-width: 0; padding: var(--gap-xs);
+  max-height: 220px; overflow-y: auto; align-self: center;
+}
+.composer-btn {
+  width: 32px; height: 32px; flex: none; align-self: flex-end;
+  display: grid; place-items: center; border-radius: var(--radius-full);
+  color: var(--text-primary); background: none;
+  transition: background var(--dur-snap) var(--ease-out);
+}
+.composer-btn:hover { background: var(--bg-hover); }
+.composer-btn .icon { width: 16px; height: 16px; }
+.composer-line .send {
+  align-self: flex-end; width: 32px; height: 32px; flex: none;
+  border-radius: var(--radius); background: var(--fill-primary); color: var(--text-on-fill);
+}
+.composer-line .send:hover { background: var(--fill-primary); opacity: .85; }

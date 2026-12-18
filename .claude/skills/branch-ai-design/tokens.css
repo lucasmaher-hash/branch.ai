@@ -146,6 +146,7 @@
   --radius: 6px;        /* Buttons, Inputs, Zeilen */
   --radius-panel: 10px; /* Panels, Karten */
   --radius-composer: 12px;
+  --radius-composer-line: 16px; /* einzeiliges Eingabefeld im Chat (Lucas, 18.12.2026) */
   --radius-full: 9999px;
 
   /* ---------- Schatten ---------- */
