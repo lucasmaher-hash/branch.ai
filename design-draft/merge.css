@@ -28,7 +28,7 @@
 }
 .card-check .icon { width: 10px; height: 10px; stroke-width: 2.5; }
 
-/* Merge läuft: das Blau kreist wie beim Laden, erst um die Quellen (kompaktieren), dann um das Ziel (einfügen) (Lucas, 18.12.2026) */
+/* Merge läuft: das Blau kreist wie beim Laden um das Ziel (Lucas, 18.12.2026) */
 @property --ring { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .world .lane-heads .lane-head.bcard.is-loading { box-shadow: 0 0 0 1px var(--border), var(--shadow-md); }
 .bcard.is-loading::after {
@@ -40,6 +40,18 @@
 }
 @keyframes ring-run { to { --ring: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .bcard.is-loading::after { animation: none; background: var(--fill-accent); } }
+
+/* Danach schreibt sich die Karte neu: alter Text blendet aus, neuer erscheint Zeichen für Zeichen (Zeiten in app.js) */
+.bcard-name, .bcard ul { transition: opacity 320ms ease; }
+.bcard.is-fading .bcard-name, .bcard.is-fading ul { opacity: 0; }
+.bcard.is-writing .ch, .bcard.is-writing li { animation: ch-in 1ms both; }
+@keyframes ch-in { from { visibility: hidden; } to { visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .bcard.is-writing .ch, .bcard.is-writing li { animation: none; } }
+/* Drei Stichpunkte: je eine Zeile, sonst stößt die Karte an die nächste Etage */
+.bcard ul:has(li:nth-child(3)) li > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bcard.is-writing ul:has(li:nth-child(3)) li > span { text-overflow: clip; } /* „…“ erst, wenn die Zeile steht */
+/* Auf ein Ziel gezogen, Dialog offen: die Karte bleibt auf dem Ziel liegen */
+.world .lane-head.bcard.is-held { z-index: 3; scale: .92; opacity: .9; }
 
 /* Quelle eines Eintrags im Projekt-Stand */
 .diff-src { font-size: var(--size-footnote); line-height: var(--lh-footnote); color: var(--text-muted); text-align: right; }

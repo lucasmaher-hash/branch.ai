@@ -173,20 +173,16 @@ function relayout(dur) {
 const SOFT = 0.55 // wie stark die Karte senkrecht dem Zeiger folgt, solange sie auf ihrer Etage einrastet
 let settle = null // Rückweg der Karte nach dem Loslassen
 let dropPulse = null
-// Ein Merge dauert (Lucas, 18.12.2026): erst wird der Kontext kompaktiert (Blau läuft um die Quellen), dann eingefügt (Blau läuft um das Ziel)
-let mergeJob = null // laufendes Kompaktieren: { sources, into, level, timer }
-let mergeRing = null // laufendes Einfügen: { into }
+let held = null // auf ein Ziel gezogene Karte: bleibt dort liegen, solange der Merge-Dialog offen ist
+// Gemergt wird sofort, die Karte gleitet direkt aufs Ziel. Dort läuft dann das Blau, der alte Kartentext blendet aus, der neue schreibt sich (Lucas, 18.12.2026)
+let mergeRun = null // nur Anzeige: { into, notes: alte Stichpunkte, phase: 'ring' | 'fade' | 'write' }
 let bornId = null // gerade abgezweigter Branch, seine Karte blendet ein
 let picking = null // Quelle, solange ein Merge-Ziel gewählt wird
 // Mehrere Karten wählen: ⇧- oder ⌘-Klick. Zieht man eine davon auf eine andere Karte, gehen alle mit (Lucas, 18.12.2026)
 const selected = new Set()
-const inJob = (b) => !!mergeJob && (mergeJob.into === b || mergeJob.sources.includes(b))
-const canMerge = (b) => hasCard(b) && !inJob(b)
-const openBranches = () => branches.filter((b) => canMerge(b) && !isMain(b)) // für „Alle mergen“
-const busyHint = (b) => toast(`${b.name} wird gerade gemergt`)
+const openBranches = () => branches.filter((b) => hasCard(b) && !isMain(b)) // für „Alle mergen“
 const withSelected = (b) => (selected.has(b.id) ? branches.filter((x) => selected.has(x.id)) : [b])
 function toggleSelect(b) {
-  if (!canMerge(b)) return busyHint(b)
   if (!selected.delete(b.id)) selected.add(b.id)
   renderTree({ layout: false })
 }
@@ -203,7 +199,8 @@ function cardState(b) {
   if (dropPulse === b.id) c += ' is-drop-pulse'
   if (selected.has(b.id)) c += ' is-selected' + (drag?.moved && drag.b !== b && drag.target !== b.id && selected.has(drag.b?.id) ? ' is-along' : '')
   if (bornId === b.id) c += ' is-new'
-  if (mergeRing?.into === b || mergeJob?.sources.includes(b)) c += ' is-loading'
+  if (held?.b === b) c += ' is-held'
+  if (mergeRun?.into === b) c += ' is-loading' + { ring: '', fade: ' is-fading', write: ' is-writing' }[mergeRun.phase]
   if (picking) c += picking === b ? ' is-source' : ' is-target'
   return c
 }
@@ -221,6 +218,15 @@ function reconcileHeads(html) {
     if (el.innerHTML !== n.innerHTML) el.innerHTML = n.innerHTML
   }
   old.forEach((el) => el.remove())
+}
+// Name und Stichpunkte der Karte. Nach einem Merge schreibt sich der neue Text Zeichen für Zeichen, Zeile nach Zeile
+const LINE_MS = 420
+function cardText(b) {
+  const run = mergeRun?.into === b ? mergeRun : null, write = run?.phase === 'write'
+  const notes = (run && !write ? run.notes : b.notes || []).slice(0, 3)
+  const line = (t, n) => (write ? [...t].map((ch, i, all) => `<span class="ch" style="animation-delay:${Math.round((n + i / all.length) * LINE_MS)}ms">${esc(ch)}</span>`).join('') : esc(t))
+  return `<div class="bcard-task"><span class="bcard-name">${line(b.name, 0)}</span>${isMain(b) ? chipFor(b) : ''}</div>
+      ${notes.length ? `<ul>${notes.map((n, i) => `<li${write ? ` style="animation-delay:${(i + 1) * LINE_MS}ms"` : ''}><span>${line(n, i + 1)}</span></li>`).join('')}</ul>` : ''}`
 }
 // Ecke der Karte: Häkchen, wenn gewählt. Beim Ziehen die Zahl der Karten, die mitgehen
 function cardBadge(b) {
@@ -285,8 +291,7 @@ function renderTree({ layout = true, dur = 320 } = {}) {
 
   reconcileHeads(branches.map((b) => hasCard(b) ? `
     <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}${cardState(b)}" data-id="${b.id}" style="left:${shown.get(b.id).cx}px; top:${shown.get(b.id).y - 18}px;${floatOf(b) ? ` translate:${floatOf(b).x}px ${floatOf(b).y}px;` : ''}">
-      <div class="bcard-task">${esc(b.name)}${isMain(b) ? chipFor(b) : ''}</div>
-      ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      ${cardText(b)}
       ${cardBadge(b)}<div class="card-ports">
         <button class="card-port" data-port-fork="${b.id}" aria-label="Von ${esc(b.name)} abzweigen" data-title="Abzweigen"><span class="port-dot">${icon('plus')}</span></button>
       </div>
@@ -656,7 +661,7 @@ canvas.addEventListener('pointermove', (e) => {
   dragChip.textContent = b.name
   dragChip.style.translate = `${e.clientX}px ${e.clientY}px`
   world.classList.add('is-dragging')
-  if (drag.desired == null && !selected.has(b.id)) { if (!drag.add) selected.clear(); else if (canMerge(b)) selected.add(b.id) }
+  if (drag.desired == null && !selected.has(b.id)) { if (!drag.add) selected.clear(); else if (hasCard(b)) selected.add(b.id) }
   if (drag.desired == null) { cancelAnimationFrame(settleAnim); drag.p0 = shown.get(b.id).y; settle = null; drag.k = SOFT; drag.home = { side: b.side, prefLevel: b.prefLevel } }
   // Ziel unter dem Zeiger? Dann folgt die Karte ganz, und die Etage bleibt, wo sie ist
   drag.target = hasCard(b) && !over ? cardUnder(e.clientX, e.clientY, b.id) : null
@@ -689,13 +694,15 @@ canvas.addEventListener('pointerup', (e) => {
     // Etage steht schon fest (beim Ziehen eingerastet). Über einer anderen Karte losgelassen: Merge dorthin
     const b = drag.b, target = drag.target && byId(drag.target), f = floatOf(b), split = drag.split
     endDrag()
-    settle = f && { id: b.id, ...f }; settleFloat(b, f)
+    settle = f && { id: b.id, ...f }
+    if (target && f) held = { b, f }; else settleFloat(b, f)
     if (split) dropSplit(split, b.id)
     else if (target) {
       pulse(target)
       const all = withSelected(b)
       if (all.length === 1) openBranch(b.id)
       openMerge(all, target)
+      if ($('#merge').hidden) releaseHeld()
     } else { save(); if (autoFit) fit({ animate: true }) }
     return
   }
@@ -738,8 +745,7 @@ const mergedName = (m) => (m.ids ? nameList(m.ids.map(byId).filter(Boolean)) : b
 // src: ein Branch oder mehrere (Auswahl, „Alle mergen“)
 function openMerge(src, target) {
   const list = [src || focusedBranch()].flat().filter((b) => b && b !== target); if (!list.length) return
-  const sources = list.filter(canMerge); if (!sources.length) return hasCard(list[0]) && busyHint(list[0])
-  if (target && mergeJob?.sources.includes(target)) return busyHint(target)
+  const sources = list.filter(hasCard); if (!sources.length) return
   const into = target || byId(sources[0].parent); if (!into) return
   draft = { sources, into }
   closeOverlays(); hideTip()
@@ -750,16 +756,17 @@ function openMerge(src, target) {
 }
 $('#merge-all').onclick = () => {
   const all = openBranches()
-  if (all.length) openMerge(all, mainChat()); else if (!mergeJob) toast('Keine offenen Branches zum Mergen')
+  if (all.length) openMerge(all, mainChat()); else toast('Keine offenen Branches zum Mergen')
 }
-const closeMerge = () => closeScrim('#merge')
+const closeMerge = () => { closeScrim('#merge'); releaseHeld() }
+function releaseHeld() { if (held) { const { b, f } = held; held = null; settleFloat(b, f) } } // abgebrochen: Karte gleitet zurück
 // Was in den Projekt-Stand geht. replaces = Thema, dessen alter Eintrag überschrieben wird.
 // Bei einem Konflikt gilt der Wert aus dem Branch, der alte bleibt in jeder Stufe daneben lesbar: nichts verschwindet still.
 // Stufen: short = nur Entscheidungen und Änderungen, normal = alle Ergebnisse, full = dazu frühere Werte und Verlauf
 function mergeEntries(b, level) {
   if (isEmptyBranch(b) || isMain(b)) return [] // was in Main steht, ist schon im Projekt-Stand
   // Ohne vorbereiteten Vorschlag, z. B. wenn im Branch nur gefragt wurde: Notizen des Branches als neue Einträge
-  const notes = (b.notes || []).filter((n) => !isHint(n))
+  const notes = (b.notes || []).filter((n) => !isHint(n) && !stateEntries.some((e) => plain(e.text) === n)) // was schon im Stand ist, nicht doppelt
   const { items, conflict } = proposals[b.id] || { items: (notes.length ? notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
   const important = items.filter((i) => i.type === 'changed' || i.kind === 'Entscheidung')
   const list = level !== 'short' ? items : important.length || conflict ? important : items.slice(0, 1)
@@ -778,7 +785,7 @@ $('#merge').addEventListener('click', (e) => {
   const level = e.target.closest('[data-detail]')?.dataset.detail
   if (level) startMerge(level)
 })
-const MERGE_MS = 450, COMPACT_MS = 4800, INSERT_MS = 3600 // vier und drei Umläufe zu 1,2 s, siehe .is-loading in merge.css
+const MERGE_MS = 450, RING_MS = 3600, FADE_MS = 400 // Ring: drei Umläufe zu 1,2 s, siehe .is-loading in merge.css
 function pulse(b) {
   dropPulse = b.id; renderTree({ layout: false })
   setTimeout(() => { if (dropPulse === b.id) { dropPulse = null; renderTree({ layout: false }) } }, 520)
@@ -791,23 +798,17 @@ function dockCard(card, target, shift) {
   ghost.style.top = y + 'px'
   world.appendChild(ghost)
   ghost.animate([
-    { translate: '0 0', scale: 1, opacity: 1 },
+    { translate: card.style.translate || '0 0', scale: 1, opacity: 1 }, // eine gezogene Karte startet dort, wo sie liegt
     { opacity: 1, offset: 0.35 },
     { translate: `${g.cx - x}px ${g.y - 18 - y}px`, scale: 0.8, opacity: 0 },
   ], { duration: MERGE_MS, easing: 'cubic-bezier(.215, .61, .355, 1)', fill: 'forwards' })
   setTimeout(() => ghost.remove(), MERGE_MS)
 }
 function startMerge(level) {
-  finishMerge() // läuft noch einer, wird er sofort fertig
-  mergeJob = { ...draft, level, timer: setTimeout(() => finishMerge(false), COMPACT_MS) }
-  selected.clear(); closeMerge(); render()
-  toast(`Kontext aus ${nameList(draft.sources)} wird kompaktiert …`, null, COMPACT_MS + 500)
-}
-// Nach dem Kompaktieren, oder sofort, wenn das Projekt gewechselt oder die Seite verlassen wird
-function finishMerge(now = true) {
-  if (!mergeJob) return
-  const { sources, into: parent, level, timer } = mergeJob
-  clearTimeout(timer); mergeJob = null
+  const { sources, into: parent } = draft
+  const cards = sources.map((b) => $(`#lane-heads .bcard[data-id="${b.id}"]`)?.cloneNode(true)) // Lage vor dem Merge
+  held = settle = null; selected.clear(); closeMerge()
+  const oldNotes = mergeRun?.into === parent && mergeRun.phase !== 'write' ? mergeRun.notes : parent.notes || []
   // Geht Main in einen Chat über, kommen dessen eigene Ergebnisse jetzt in den Projekt-Stand: er ist ab hier Main
   const oldMain = sources.find(isMain)
   const fresh = [...sources, ...(oldMain ? [parent] : [])].flatMap((b) => mergeEntries(b, level)).map(({ replaces, ...e }) => {
@@ -817,11 +818,10 @@ function finishMerge(now = true) {
   })
   stateEntries.push(...fresh)
   if (oldMain?.name === 'Main') renameBranch(oldMain, 'Früheres Main')
-  parent.notes = [`${nameList(sources)} ${sources.length > 1 ? 'sind' : 'ist'} gemergt`, ...(parent.notes || []).filter((n) => !isHint(n))].slice(0, 2)
+  // Die Karte fasst neu zusammen: was gemergt wurde, dann das Wichtigste daraus, dann Früheres
+  parent.notes = [...new Set([`${nameList(sources)} ${sources.length > 1 ? 'sind' : 'ist'} gemergt`, ...fresh.map((e) => plain(e.text)), ...(parent.notes || []).filter((n) => !isHint(n))])].slice(0, 3)
   // Der Merge ist im Ziel-Chat eine eigene Runde, auch mit mehreren Branches: sie teilen sich einen Merge-Punkt
   parent.to += 1; messages[parent.id].push({ ...M(sources[0].id, nameList(sources), fresh.length), ...(sources.length > 1 && { ids: sources.map((b) => b.id) }) })
-  // Die Karten gleiten unter ihr Ziel, während die Linien dorthin wachsen; währenddessen läuft das Blau um das Ziel, am Ende pulsiert es
-  const cards = sources.map((b) => $(`#lane-heads .bcard[data-id="${b.id}"]`))
   for (const b of sources) {
     b.state = 'merged'; b.mergeRow = parent.to
     if (parent.id !== b.parent) b.into = parent.id
@@ -832,21 +832,26 @@ function finishMerge(now = true) {
     if (!panes.some((p) => p.id === parent.id)) panes.forEach((p) => { if (p.id === oldMain.id) p.id = parent.id }) // wer in Main war, schreibt im neuen weiter
   }
   const done = `${oldMain ? `${parent.name} ist jetzt der Main-Chat` : `${nameList(sources)} in ${parent.name} gemergt`} · ${entries(fresh.length)} im Projekt-Stand`
-  const ring = mergeRing = { into: parent }
-  setTimeout(() => {
-    if (mergeRing !== ring) return // schon der nächste Merge
-    mergeRing = null; if (!branches.includes(parent)) return
-    pulse(parent)
-    if (!mergeJob && !now) toast(done)
-  }, INSERT_MS)
+  mergeRun = { into: parent, notes: oldNotes, phase: 'ring' }
   const shift = renderTree({ dur: MERGE_MS })
   cards.forEach((card) => dockCard(card, parent, shift))
   reveal(parent, MERGE_MS)
   render()
-  if (now) toast(done); else toast(`Wird in ${parent.name} eingefügt …`, null, INSERT_MS + 500)
+  showMergeRun(mergeRun, done, `Kontext aus ${nameList(sources)} wird in ${parent.name} eingefügt …`)
 }
-// Neu laden oder schließen mitten im Kompaktieren: der Merge geht nicht verloren
-addEventListener('pagehide', () => { if (mergeJob) { finishMerge(); saveNow() } })
+// Ring, Ausblenden, Neuschreiben. Alles schon gemergt: Wechselt man das Projekt oder lädt neu, fehlt nur der Rest der Animation
+function showMergeRun(run, done, busy) {
+  const b = run.into, total = RING_MS + FADE_MS + (1 + b.notes.length) * LINE_MS + 600 // Puffer, damit auch bei wenig Bildern pro Sekunde die letzte Zeile fertig wird
+  const at = (ms, fn) => setTimeout(() => { if (mergeRun === run) fn() }, ms)
+  toast(busy, null, total + 500)
+  at(RING_MS, () => { run.phase = 'fade'; renderTree({ layout: false }) })
+  at(RING_MS + FADE_MS, () => {
+    const card = $(`#lane-heads .bcard[data-id="${b.id}"]`), h = card?.offsetHeight
+    run.phase = 'write'; renderTree({ layout: false })
+    if (card && h !== card.offsetHeight) card.animate([{ height: h + 'px' }, { height: card.offsetHeight + 'px' }], { duration: 240, easing: 'ease-out' })
+  })
+  at(total, () => { mergeRun = null; pulse(b); toast(done) })
+}
 
 // ---------- Abzweigen ----------
 function openFork(anchor) {
@@ -981,7 +986,6 @@ $('#panes').addEventListener('submit', (e) => {
   const form = e.target, text = form.querySelector('textarea').value.trim(); if (!text) return
   // Alles festhalten, was die Antwort braucht: bis sie kommt, kann ein anderes Projekt offen sein
   const b = byId(form.dataset.id), d = { messages, proposals, stateEntries }, list = messages[b.id]
-  if (mergeJob?.sources.includes(b)) return busyHint(b) // Entwurf bleibt stehen
   const wait = { r: 'claude', t: '<p>…</p>', typing: true }
   delete drafts[b.id]
   const box = form.closest('.pane').querySelector('.messages'); box.scrollTop = box.scrollHeight // eigene Nachricht immer sichtbar
@@ -1037,7 +1041,7 @@ function saveNow() {
   try { localStorage.setItem(KEY, JSON.stringify(snapshot())) } catch {} // Speicher voll oder gesperrt: weiterarbeiten
 }
 function applyState(s) {
-  finishMerge()
+  mergeRun = null
   Object.keys(DATA).forEach((k) => delete DATA[k]); Object.assign(DATA, s.DATA); Object.assign(fs, s.fs)
   projects.splice(0, projects.length, ...s.projects); activeProject = Math.max(0, Math.min(s.activeProject || 0, projects.length - 1))
 }
@@ -1051,7 +1055,7 @@ function restore() {
 }
 // Beispiele wieder wie am Anfang: Chats, Branches, Merges, Projekt-Stand. Eigene Projekte bleiben. Lässt sich im Hinweis zurücknehmen.
 function resetExamples(names) {
-  finishMerge()
+  mergeRun = null
   const before = snapshot(), fresh = JSON.parse(DEFAULTS), here = projects[activeProject].name
   names.forEach((n) => { DATA[n] = fresh[n]; if (!projects.some((p) => p.name === n)) projects.splice(EXAMPLES.indexOf(n), 0, { name: n, full: true }) })
   activeProject = projects.findIndex((p) => p.name === here)
@@ -1227,7 +1231,7 @@ function renderTabs() {
   document.title = `${p.name} · Branch AI`
 }
 function activateProject(k) {
-  if (k !== activeProject) finishMerge()
+  if (k !== activeProject) mergeRun = null
   save()
   const changed = k !== activeProject; activeProject = k; closeOverlays(); closeMerge(); selected.clear(); updateToolbar()
   if (!projects[k].full) showTree() // „Ersten Chat starten“ steht auf der Baumfläche, im Vollbild wäre es unsichtbar
@@ -1338,9 +1342,8 @@ if (location.hash.includes('merge')) openMerge()
 // Maßgeblich ist die Nummer ?v= in index.html. Offene Chats und Vollbild bleiben, Angefangenes wird nie verworfen.
 const versionIn = (html) => html.match(/app\.js\?v=(\d+)/)?.[1]
 const VERSION = versionIn(document.documentElement.innerHTML)
-const isBusy = () => mergeJob || mergeRing || drag || picking || scrimOpen() || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
+const isBusy = () => mergeRun || drag || picking || scrimOpen() || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
 function reloadNow() {
-  finishMerge()
   if (saveTimer) saveNow() // nur Ungespeichertes: ein alter Tab soll den Stand eines neueren nicht überschreiben
   sessionStorage.setItem(VIEW_KEY, JSON.stringify({ activeProject, panes, focus, full: $('#window').classList.contains('chat-full') }))
   location.reload()
@@ -1378,7 +1381,7 @@ canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.prevent
 // Mergen unter dem Eingabefeld dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
 let swallowClick = false // der Klick, der die Auswahl abbricht, soll keine Linie darunter öffnen
 function startPick(src) {
-  if (!canMerge(src)) return busyHint(src)
+  if (!hasCard(src)) return
   if (branches.filter(hasCard).length < 2) return toast('Kein anderer offener Chat, in den du mergen kannst')
   closeOverlays(); closeMerge(); selected.clear()
   picking = src
