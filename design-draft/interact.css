@@ -324,3 +324,6 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* Scharf beim Zoomen (18.12.2026): will-change: transform ließ Safari und Chrome die Fläche einmal als Bild
    rendern und dann hochskalieren. Ohne bleibt alles Vektor und wird in jeder Zoomstufe neu gezeichnet. */
 .world { will-change: auto; }
+/* Alle Branch-Linien gleich in Farbe und Form, nur der ausgewählte etwas dunkler (Lucas, 18.12.2026) */
+.lane:not(.main).is-focus .spine, .lane:not(.main).is-focus .edge, .lane:not(.main).is-focus .arrow { stroke: var(--text-secondary); stroke-width: 1.5; }
+.lane:not(.main).is-focus .node { stroke: var(--text-secondary); }

@@ -34,7 +34,7 @@
 .lane.discarded { --c: var(--branch-discarded); }
 
 .lane .spine, .lane .edge { stroke: var(--c); stroke-width: 1.5; fill: none; stroke-linecap: round; }
-.lane.merged .spine { stroke-dasharray: 4 4; }
+
 .lane .arrow { stroke: var(--c); stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .lane .node { fill: var(--bg-canvas); stroke: var(--c); stroke-width: 1.5; }
 .lane .node.start { fill: var(--c); }
