@@ -29,6 +29,7 @@ const mkState = (rows) => rows.map(([kind, text, src]) => ({ kind, text: esc(tex
 const DATA = {
   // ---------------------------------------------------------------- Café-Landingpage
   'Café-Landingpage': {
+    side: [{ id: 'n1', type: 'note', name: 'offene-fragen.md', text: 'Öffnungszeiten am Samstag mit dem Café klären\nFotos vom Innenraum bis Montag\nInstagram: @cafe.ecke' }],
     open: 'texte',
     branches: [
       { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 4, checkpointNote: 'Zielgruppe, Ton und Seitenaufbau stehen', pos: 280, task: 'Seitenstruktur abstimmen', notes: ['Zielgruppe und Ton stehen', 'Farbschema ist gemergt'] },
@@ -269,6 +270,7 @@ Mein Rat ist 3,50 €. Beim Merge gilt dieser Preis, aber ich überschreibe den 
 
   // ---------------------------------------------------------------- Bachelorarbeit
   'Bachelorarbeit': {
+    side: [{ id: 'n1', type: 'note', name: 'betreuung.md', text: 'Fürs nächste Treffen:\nGliederung zeigen\nFragen zu Kapitel 3\nTermin mit Station 3' }],
     open: 'interviews',
     branches: [
       { id: 'main', name: 'Main', parent: null, from: 1, to: 8, state: 'main', checkpoint: 3, checkpointNote: 'Thema, Gliederung und Forschungsfrage stehen', pos: 280, task: 'Gliederung festlegen', notes: ['Thema: Pflegebett für zuhause', 'Literatur ist gemergt'] },
@@ -532,6 +534,7 @@ Beim Merge kommen die 26 cm in den Projekt-Stand, die 22 cm aus der Norm bleiben
 
   // ---------------------------------------------------------------- Portfolio 2027
   'Portfolio 2027': {
+    side: [{ id: 'n1', type: 'note', name: 'ideen.md', text: 'Scan-App als erstes Projekt\nWeniger Text pro Seite\nScreenshots v2 machen' }],
     open: 'casestudy',
     branches: [
       { id: 'main', name: 'Main', parent: null, from: 1, to: 7, state: 'main', checkpoint: 3, checkpointNote: 'Ziel, Auswahl und Ton stehen', pos: 280, task: 'Projektauswahl', notes: ['5 Projekte, Scan-App zuerst', 'Layout ist gemergt'] },

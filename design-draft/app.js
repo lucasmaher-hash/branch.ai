@@ -23,6 +23,7 @@ function loadProject(name) {
   const d = DATA[name]; if (!d) return
   ;({ branches, messages, stateEntries, proposals } = d)
   drafts = d.drafts ||= {} // angefangene Nachrichten je Chat, gehören zum Projekt
+  side = d.side ||= JSON.parse(DEFAULTS)[name]?.side || []; renderSide() // Notizen und Dateien links, siehe side.js
   panes = (d.view?.panes || []).filter((p) => byId(p.id)).slice(0, maxPanes()) // zuletzt offene Chats dieses Projekts
   if (!panes.length) panes = [{ type: 'chat', id: byId(d.open) ? d.open : mainChat().id }]
   focus = Math.min(d.view?.focus || 0, panes.length - 1)
@@ -483,7 +484,7 @@ const closeFork = () => closeScrim('#fork')
 const closeOverlays = () => { closeMenu(); closeFork() }
 
 // Offenes Fenster sperrt alles dahinter: Tab und Klicks bleiben im Fenster, beim Schließen kehrt der Fokus zurück
-const SCRIMS = ['#finder', '#settings', '#fork', '#merge', '#dialog'], scrimBack = {}
+const SCRIMS = ['#finder', '#settings', '#fork', '#merge', '#preview', '#dialog'], scrimBack = {}
 const scrimOpen = () => SCRIMS.some((id) => !$(id).hidden)
 const syncInert = () => { $('.topbar').inert = $('#window').inert = scrimOpen(); $('#settings').inert = !$('#dialog').hidden }
 function openScrim(id) { scrimBack[id] = document.activeElement; $(id).hidden = false; syncInert() }
@@ -1074,7 +1075,8 @@ function restore() {
 function resetExamples(names) {
   mergeRun = null
   const before = snapshot(), fresh = JSON.parse(DEFAULTS), here = projects[activeProject].name
-  names.forEach((n) => { DATA[n] = fresh[n]; if (!projects.some((p) => p.name === n)) projects.splice(EXAMPLES.indexOf(n), 0, { name: n, full: true }) })
+  names.forEach((n) => { const own = DATA[n]?.side; DATA[n] = fresh[n]; if (own?.length) DATA[n].side = own; // eigene Notizen und Dateien bleiben
+    if (!projects.some((p) => p.name === n)) projects.splice(EXAMPLES.indexOf(n), 0, { name: n, full: true }) })
   activeProject = projects.findIndex((p) => p.name === here)
   showProject()
   toast(names.length === 1 ? `„${names[0]}“ ist wieder im Ausgangszustand` : 'Alle Beispiele sind wieder im Ausgangszustand', ['Rückgängig', () => { applyState(before); showProject() }], 10000)
@@ -1149,7 +1151,7 @@ function renderSettings() {
       + row('Sprache', 'Den Entwurf gibt es bisher nur auf Deutsch.', seg('lang', 'de', [['de', 'Deutsch'], ['en', 'English', true]])),
     model: row('Standardmodell', 'Gilt für alle Chats, in denen du nichts anderes gewählt hast.', seg('model', prefs.model, Object.entries(MODELS)))
       + row('Aufwand', 'Mehr Aufwand denkt länger nach.', seg('effort', prefs.effort, Object.entries(EFFORTS).map(([v, [l]]) => [v, l]))),
-    data: row(example ? `„${esc(here)}“ zurücksetzen` : 'Dieses Projekt zurücksetzen', example ? 'Holt die ursprünglichen Chats, Branches und den Projekt-Stand zurück.' : `Geht nur bei den drei Beispielen. „${esc(here)}“ ist dein eigenes Projekt.`, resetBtn('one', !example))
+    data: row(example ? `„${esc(here)}“ zurücksetzen` : 'Dieses Projekt zurücksetzen', example ? 'Holt die ursprünglichen Chats, Branches und den Projekt-Stand zurück. Deine Notizen und Dateien links bleiben.' : `Geht nur bei den drei Beispielen. „${esc(here)}“ ist dein eigenes Projekt.`, resetBtn('one', !example))
       + row('Alle Beispiele zurücksetzen', 'Alle drei Beispielprojekte wie am Anfang, auch geschlossene. Eigene Projekte bleiben.', resetBtn('all')),
   }[settingsTab]
 }
@@ -1172,13 +1174,14 @@ $('#settings').addEventListener('click', (e) => {
   const names = reset.dataset.setReset === 'one' ? [projects[activeProject].name] : EXAMPLES
   confirmDialog({
     title: names.length === 1 ? `„${names[0]}“ zurücksetzen?` : 'Alle Beispiele zurücksetzen?',
-    text: `Alles, was du dort geschrieben, abgezweigt und gemergt hast, wird durch die ursprünglichen Beispiel-Chats ersetzt.${names.length === 1 ? '' : ' Eigene Projekte bleiben.'}`,
+    text: `Alles, was du dort geschrieben, abgezweigt und gemergt hast, wird durch die ursprünglichen Beispiel-Chats ersetzt. Deine Notizen und Dateien in der linken Leiste bleiben.${names.length === 1 ? '' : ' Eigene Projekte bleiben.'}`,
     ok: 'Zurücksetzen',
   }).then((ok) => { if (ok) { closeSettings(); resetExamples(names) } })
 })
 document.addEventListener('keydown', (e) => {
   if (!$('#dialog').hidden) return
   if (!$('#finder').hidden) return finderKey(e)
+  if (!$('#preview').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeScrim('#preview') } return }
   if (!$('#merge').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeMerge() } return }
   if (!$('#fork').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeFork() } return }
   if (!$('#settings').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeSettings() } return }
@@ -1442,3 +1445,4 @@ document.addEventListener('pointerdown', (e) => {
   }
 }, true)
 document.addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') { e.stopPropagation(); endPick() } }, true)
+cleanFiles()

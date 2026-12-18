@@ -10,13 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218930100">
-<link rel="stylesheet" href="base.css?v=20261218930100">
-<link rel="stylesheet" href="shell.css?v=20261218930100">
-<link rel="stylesheet" href="tree.css?v=20261218930100">
-<link rel="stylesheet" href="chat.css?v=20261218930100">
-<link rel="stylesheet" href="merge.css?v=20261218930100">
-<link rel="stylesheet" href="interact.css?v=20261218930100">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218940000">
+<link rel="stylesheet" href="base.css?v=20261218940000">
+<link rel="stylesheet" href="shell.css?v=20261218940000">
+<link rel="stylesheet" href="tree.css?v=20261218940000">
+<link rel="stylesheet" href="chat.css?v=20261218940000">
+<link rel="stylesheet" href="merge.css?v=20261218940000">
+<link rel="stylesheet" href="interact.css?v=20261218940000">
+<link rel="stylesheet" href="side.css?v=20261218940000">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -36,6 +37,7 @@
     <symbol id="i-split" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M8 2.75v10.5"/></symbol>
     <symbol id="i-full" viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/></symbol>
     <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.75 7.1 8 2.5l5.25 4.6v5.4a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.75 9.25a2.75 2.75 0 0 0 3.9 0l2-2a2.75 2.75 0 0 0-3.9-3.9l-.75.75M9.25 6.75a2.75 2.75 0 0 0-3.9 0l-2 2a2.75 2.75 0 0 0 3.9 3.9l.75-.75"/></symbol>
     <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
     <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/></symbol>
     <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
@@ -74,7 +76,13 @@
     <div class="sb-scroll">
       <button class="sb-row sb-state" id="open-state" data-title="Projekt-Stand ein- und ausblenden" aria-expanded="false" aria-controls="side-state"><svg class="icon"><use href="#i-doc"/></svg><span class="label">state.md</span></button>
       <div class="side-state" id="side-state"></div>
+      <div class="side-own">
+        <div id="side-items"></div>
+        <button class="sb-row sb-state" id="side-add" type="button" aria-label="Neue Notiz" data-title="Neue Notiz"><svg class="icon"><use href="#i-plus"/></svg></button>
+        <p class="side-empty" id="side-hint">Bilder, Dateien und Links einfach hierher ziehen.</p>
+      </div>
     </div>
+    <div class="side-drop" aria-hidden="true"><span>Hier ablegen</span></div>
   </aside>
 
   <main class="stage">
@@ -155,6 +163,13 @@
     </div>
   </div>
 </div>
+<div class="scrim" id="preview" hidden>
+  <div class="preview" role="dialog" aria-modal="true" aria-labelledby="preview-name">
+    <img id="preview-img" alt="">
+    <span id="preview-name"></span>
+    <button class="icon-btn" id="preview-close" type="button" aria-label="Schließen" data-title="Schließen (Esc)"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+</div>
 <div class="scrim" id="merge" hidden>
   <div class="dialog merge-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="merge-title" aria-describedby="merge-note">
     <header class="merge-head"><strong id="merge-title"></strong><button class="icon-btn" id="merge-close" aria-label="Schließen" data-title="Schließen (Esc)"><svg class="icon"><use href="#i-x"/></svg></button></header>
@@ -176,7 +191,8 @@
     </div>
   </div>
 </div>
-<script src="data.js?v=20261218930100"></script>
-<script src="app.js?v=20261218930100"></script>
+<script src="data.js?v=20261218940000"></script>
+<script src="side.js?v=20261218940000"></script>
+<script src="app.js?v=20261218940000"></script>
 </body>
 </html>
