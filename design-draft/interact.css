@@ -321,3 +321,7 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* Tab-Leiste so hoch wie die obere Leiste: Rahmen und Schatten des aktiven Tabs werden nicht mehr abgeschnitten */
 .tabs { align-self: stretch; padding: 0 2px; }
+
+/* Scharf beim Zoomen (18.12.2026): will-change: transform ließ Safari und Chrome die Fläche einmal als Bild
+   rendern und dann hochskalieren. Ohne bleibt alles Vektor und wird in jeder Zoomstufe neu gezeichnet. */
+.world { will-change: auto; }
