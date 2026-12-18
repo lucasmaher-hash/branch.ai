@@ -13,13 +13,18 @@ const entries = (n) => (n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}` : 'keine
 // state: main · open · conflict · merged · discarded. Beispieldaten und Textbausteine stehen in data.js
 let branches, messages, stateEntries, proposals, drafts
 const byId = (id) => branches.find((b) => b.id === id)
+// Main ist eine Rolle, kein fester Chat: Wird Main in einen anderen Chat gemergt, ist der das neue Main (Lucas, 18.12.2026).
+// Die Wurzel bleibt dabei die erste Linie im Baum, auf Ebene 0
+const isMain = (b) => b.state === 'main'
+const mainChat = () => branches.find(isMain)
+const rootLine = () => branches.find((b) => !b.parent)
 
 function loadProject(name) {
   const d = DATA[name]; if (!d) return
   ;({ branches, messages, stateEntries, proposals } = d)
   drafts = d.drafts ||= {} // angefangene Nachrichten je Chat, gehören zum Projekt
   panes = (d.view?.panes || []).filter((p) => byId(p.id)).slice(0, maxPanes()) // zuletzt offene Chats dieses Projekts
-  if (!panes.length) panes = [{ type: 'chat', id: byId(d.open) ? d.open : 'main' }]
+  if (!panes.length) panes = [{ type: 'chat', id: byId(d.open) ? d.open : mainChat().id }]
   focus = Math.min(d.view?.focus || 0, panes.length - 1)
   shown = null // anderes Projekt: sofort zeichnen, nicht hinübergleiten
   fitPaneWidth(); render(); fit()
@@ -40,6 +45,7 @@ const laneColorClass = (b) => {
 }
 const chipFor = (b) => {
   const out = []
+  if (isMain(b) && b.name !== 'Main') out.push('<span class="chip main">Main</span>')
   if (b.state === 'merged') out.push('<span class="chip merged">gemergt</span>')
   if (b.state === 'discarded') out.push('<span class="chip discarded">verworfen</span>')
   if (b.state === 'conflict') out.push('<span class="chip conflict">Konflikt</span>')
@@ -105,7 +111,7 @@ const rightOf = (g) => (g.cx != null ? g.cx + CARD_W : g.mx ?? Math.max(endOf(g)
 // auf dessen Seite (oben = negativ, unten = positiv). Ist die Etage in seinem Zeitraum belegt, rückt er eine weiter nach außen.
 // Wer zeitlich hintereinander liegt, teilt sich die Etage.
 function layoutTree() {
-  const main = byId('main'), next = layoutX()
+  const main = rootLine(), next = layoutX()
   const depth = (b) => (b.parent ? 1 + depth(byId(b.parent)) : 0)
   branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
   const taken = new Map() // Ebene → belegte Zeiträume
@@ -143,7 +149,7 @@ function relayout(dur) {
   if (!shown) { stopTree?.(); shown = geo; return 0 }
   if (JSON.stringify([...old]) === JSON.stringify([...geo])) return 0
   $('#tip').hidden = true
-  const shift = geo.get('main').y - old.get('main').y
+  const shift = geo.get(rootLine().id).y - old.get(rootLine().id).y
   if (shift) { // Ansicht gegenrechnen, damit der Baum ruhig bleibt
     shown = new Map([...shown].map(([id, g]) => [id, { ...g, y: g.y + shift, my: g.my == null ? null : g.my + shift }]))
     for (const v of cam ? [view, cam.from, cam.to] : [view]) v.y -= shift * v.z
@@ -175,11 +181,11 @@ let picking = null // Quelle, solange ein Merge-Ziel gewählt wird
 // Mehrere Karten wählen: ⇧- oder ⌘-Klick. Zieht man eine davon auf eine andere Karte, gehen alle mit (Lucas, 18.12.2026)
 const selected = new Set()
 const inJob = (b) => !!mergeJob && (mergeJob.into === b || mergeJob.sources.includes(b))
-const canMerge = (b) => b.id !== 'main' && hasCard(b) && !inJob(b)
+const canMerge = (b) => hasCard(b) && !inJob(b)
+const openBranches = () => branches.filter((b) => canMerge(b) && !isMain(b)) // für „Alle mergen“
 const busyHint = (b) => toast(`${b.name} wird gerade gemergt`)
 const withSelected = (b) => (selected.has(b.id) ? branches.filter((x) => selected.has(x.id)) : [b])
 function toggleSelect(b) {
-  if (b.id === 'main') return toast('Main ist nur Ziel: andere Karten wählen und darauf ziehen')
   if (!canMerge(b)) return busyHint(b)
   if (!selected.delete(b.id)) selected.add(b.id)
   renderTree({ layout: false })
@@ -254,7 +260,7 @@ function renderTree({ layout = true, dur = 320 } = {}) {
   $('#lane-heads').style.height = h + 'px'
 
   const guides = [...shown.values()].map((g) => `<line x1="0" y1="${g.y}" x2="${w}" y2="${g.y}"/>`).join('')
-  const order = [...branches.filter((b) => b.id !== 'main'), byId('main')] // Main zuletzt = oben
+  const order = [...branches.filter((b) => !isMain(b)), mainChat()] // Main zuletzt = oben
   const lanes = order.map((b) => {
     const a = shown.get(b.id), Y = a.y, end = endOf(a)
     let g = `<rect class="hit" x="${a.x0 - 14}" y="${Y - 14}" width="${end - a.x0 + 28}" height="28"/>`
@@ -279,7 +285,7 @@ function renderTree({ layout = true, dur = 320 } = {}) {
 
   reconcileHeads(branches.map((b) => hasCard(b) ? `
     <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}${cardState(b)}" data-id="${b.id}" style="left:${shown.get(b.id).cx}px; top:${shown.get(b.id).y - 18}px;${floatOf(b) ? ` translate:${floatOf(b).x}px ${floatOf(b).y}px;` : ''}">
-      <div class="bcard-task">${esc(b.name)}</div>
+      <div class="bcard-task">${esc(b.name)}${isMain(b) ? chipFor(b) : ''}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       ${cardBadge(b)}<div class="card-ports">
         <button class="card-port" data-port-fork="${b.id}" aria-label="Von ${esc(b.name)} abzweigen" data-title="Abzweigen"><span class="port-dot">${icon('plus')}</span></button>
@@ -327,13 +333,13 @@ function paneChat(b, i) {
         <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>
       <div class="composer-foot">
         <button class="foot-btn" type="button" data-foot-fork="${i}" data-title="Neuen Branch von ${esc(b.name)} abzweigen">${icon('branch')}Abzweigen</button>
-        ${b.id !== 'main' ? `<button class="foot-btn" type="button" data-foot-merge="${i}" data-title="${esc(b.name)} in einen anderen Chat mergen">${icon('merge')}Mergen</button>` : ''}
+        <button class="foot-btn" type="button" data-foot-merge="${i}" data-title="${esc(b.name)} in einen anderen Chat mergen">${icon('merge')}Mergen</button>
         <button class="foot-btn foot-model" type="button" data-model="${i}" aria-haspopup="menu" aria-expanded="false" data-title="Modell und Aufwand">${MODELS[modelOf(b)]} <span class="foot-effort">${EFFORTS[effortOf(b)][0]}</span><span class="foot-meter" aria-hidden="true"><span style="width:${EFFORTS[effortOf(b)][1]}%"></span></span></button>
       </div>`
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title" data-title="Doppelklick zum Umbenennen">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
-      <div class="titlebar-actions">${b.state === 'main' ? '' : chipFor(b)}
+      <div class="titlebar-actions">${chipFor(b)}
         ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Chat schließen">${icon('x')}</button>` : ''}
         <button class="icon-btn" data-split-pick="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Zweiten Chat daneben öffnen" data-title="Chat daneben öffnen">${icon('split')}</button>
         ${i === panes.length - 1 ? fullBtn() : ''}${hideRight(i)}
@@ -380,7 +386,7 @@ function renderPanes() {
 }
 const updateToolbar = () => {
   $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
-  $('#merge-all').setAttribute('aria-disabled', !branches?.some(canMerge))
+  $('#merge-all').setAttribute('aria-disabled', !branches || !openBranches().length)
 }
 // Lange Chats: Knopf zum Ende erscheint, sobald man hochgescrollt hat
 function markEnd(m) {
@@ -645,10 +651,9 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.classList.add('is-panning')
   drag.split = over ? splitAt(e.clientX, b.id) : null
   showSplit(drag.split)
-  dragChip.hidden = !over && b.id !== 'main' // Main bleibt im Baum stehen, dort zeigt nur das Schild, dass man zieht
+  dragChip.hidden = !over
   dragChip.textContent = b.name
   dragChip.style.translate = `${e.clientX}px ${e.clientY}px`
-  if (b.id === 'main') return
   world.classList.add('is-dragging')
   if (drag.desired == null && !selected.has(b.id)) { if (!drag.add) selected.clear(); else if (canMerge(b)) selected.add(b.id) }
   if (drag.desired == null) { cancelAnimationFrame(settleAnim); drag.p0 = shown.get(b.id).y; settle = null; drag.k = SOFT; drag.home = { side: b.side, prefLevel: b.prefLevel } }
@@ -662,7 +667,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (drag.lvl != null) { Object.assign(b, drag.home); drag.lvl = null; relayout(280) }
     return
   }
-  if (drag.target) return
+  if (drag.target || !b.parent) return // die erste Linie bleibt auf Ebene 0
   // Einrasten beim Ziehen: ab der halben Etagenhöhe gleitet der Branch auf die nächste Etage
   // Wechsel erst ab 60 % der Etagenhöhe (weniger sprunghaft); über Main hinweg erst, wenn die Etage jenseits erreicht ist
   const steps = Math.sign(dy) * Math.floor(Math.abs(dy) / LANE + 0.4)
@@ -670,7 +675,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (lvl === 0) lvl = Math.sign(drag.l0) || b.side
   if (lvl === drag.lvl) return
   drag.lvl = lvl
-  if (b.parent === 'main') b.side = Math.sign(lvl)
+  if (b.parent === rootLine().id) b.side = Math.sign(lvl)
   b.prefLevel = lvl
   relayout(280)
 })
@@ -731,24 +736,27 @@ const nameList = (list) => (list.length > 2 ? `${list.length} Branches` : list.m
 const mergedName = (m) => (m.ids ? nameList(m.ids.map(byId).filter(Boolean)) : byId(m.from)?.name || m.name)
 // src: ein Branch oder mehrere (Auswahl, „Alle mergen“)
 function openMerge(src, target) {
-  const list = [src || focusedBranch()].flat().filter((b) => b && b.id !== 'main' && b !== target); if (!list.length) return
+  const list = [src || focusedBranch()].flat().filter((b) => b && b !== target); if (!list.length) return
   const sources = list.filter(canMerge); if (!sources.length) return hasCard(list[0]) && busyHint(list[0])
   if (target && mergeJob?.sources.includes(target)) return busyHint(target)
-  draft = { sources, into: target || byId(sources[0].parent) }
+  const into = target || byId(sources[0].parent); if (!into) return
+  draft = { sources, into }
   closeOverlays(); hideTip()
   $('#merge-title').textContent = `${nameList(sources)} in ${draft.into.name} mergen`
+  const role = sources.some(isMain)
+  $('#merge-note').hidden = !role; $('#merge-note').textContent = role ? `${into.name} ist danach der neue Main-Chat.` : ''
   openScrim('#merge'); $('#merge .merge-dialog').focus() // kein Button vorgewählt
 }
 $('#merge-all').onclick = () => {
-  const all = branches.filter(canMerge)
-  if (all.length) openMerge(all, byId('main')); else if (!mergeJob) toast('Keine offenen Branches zum Mergen')
+  const all = openBranches()
+  if (all.length) openMerge(all, mainChat()); else if (!mergeJob) toast('Keine offenen Branches zum Mergen')
 }
 const closeMerge = () => closeScrim('#merge')
 // Was in den Projekt-Stand geht. replaces = Thema, dessen alter Eintrag überschrieben wird.
 // Bei einem Konflikt gilt der Wert aus dem Branch, der alte bleibt in jeder Stufe daneben lesbar: nichts verschwindet still.
 // Stufen: short = nur Entscheidungen und Änderungen, normal = alle Ergebnisse, full = dazu frühere Werte und Verlauf
 function mergeEntries(b, level) {
-  if (isEmptyBranch(b)) return []
+  if (isEmptyBranch(b) || isMain(b)) return [] // was in Main steht, ist schon im Projekt-Stand
   // Ohne vorbereiteten Vorschlag, z. B. wenn im Branch nur gefragt wurde: Notizen des Branches als neue Einträge
   const notes = (b.notes || []).filter((n) => !isHint(n))
   const { items, conflict } = proposals[b.id] || { items: (notes.length ? notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
@@ -799,12 +807,15 @@ function finishMerge(now = true) {
   if (!mergeJob) return
   const { sources, into: parent, level, timer } = mergeJob
   clearTimeout(timer); mergeJob = null
-  const fresh = sources.flatMap((b) => mergeEntries(b, level)).map(({ replaces, ...e }) => {
+  // Geht Main in einen Chat über, kommen dessen eigene Ergebnisse jetzt in den Projekt-Stand: er ist ab hier Main
+  const oldMain = sources.find(isMain)
+  const fresh = [...sources, ...(oldMain ? [parent] : [])].flatMap((b) => mergeEntries(b, level)).map(({ replaces, ...e }) => {
     const old = replaces ? stateEntries.findIndex((x) => topicOf(x.text) === replaces) : -1
     if (old >= 0) stateEntries.splice(old, 1) // neuer überschreibt älter
     return { ...e, fresh: Date.now() }
   })
   stateEntries.push(...fresh)
+  if (oldMain?.name === 'Main') renameBranch(oldMain, 'Früheres Main')
   parent.notes = [`${nameList(sources)} ${sources.length > 1 ? 'sind' : 'ist'} gemergt`, ...(parent.notes || []).filter((n) => !isHint(n))].slice(0, 2)
   // Der Merge ist im Ziel-Chat eine eigene Runde, auch mit mehreren Branches: sie teilen sich einen Merge-Punkt
   parent.to += 1; messages[parent.id].push({ ...M(sources[0].id, nameList(sources), fresh.length), ...(sources.length > 1 && { ids: sources.map((b) => b.id) }) })
@@ -815,7 +826,11 @@ function finishMerge(now = true) {
     if (parent.id !== b.parent) b.into = parent.id
     delete proposals[b.id]
   }
-  const done = `${nameList(sources)} in ${parent.name} gemergt · ${entries(fresh.length)} im Projekt-Stand`
+  if (oldMain) {
+    parent.state = 'main'; delete proposals[parent.id]
+    if (!panes.some((p) => p.id === parent.id)) panes.forEach((p) => { if (p.id === oldMain.id) p.id = parent.id }) // wer in Main war, schreibt im neuen weiter
+  }
+  const done = `${oldMain ? `${parent.name} ist jetzt der Main-Chat` : `${nameList(sources)} in ${parent.name} gemergt`} · ${entries(fresh.length)} im Projekt-Stand`
   const ring = mergeRing = { into: parent }
   setTimeout(() => {
     if (mergeRing !== ring) return // schon der nächste Merge
@@ -848,7 +863,7 @@ function openFork(anchor) {
 }
 // Seite eines neuen Branches: Unterbranches folgen ihrem Eltern-Branch, direkt von Main geht es auf die leerere Seite
 function sideFor(p) {
-  if (p.id !== 'main') return p.side || 1
+  if (p.parent) return p.side || 1
   const up = branches.filter((o) => o.side === -1).length, down = branches.filter((o) => o.side === 1).length
   return up < down ? -1 : 1
 }
@@ -900,8 +915,8 @@ $('#panes').addEventListener('click', (e) => {
     // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
     const i = +t.dataset.switch, cur = panes[i].id
-    const label = (o) => `<span class="switch-check">${o.id === cur ? icon('check') : ''}</span><span class="switch-name">${esc(o.name)}</span>${o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`
-    const list = [byId('main'), ...branches.filter((o) => o.id !== 'main' && hasCard(o)), ...branches.filter((o) => !hasCard(o))]
+    const label = (o) => `<span class="switch-check">${o.id === cur ? icon('check') : ''}</span><span class="switch-name">${esc(o.name)}</span>${isMain(o) && o.name !== 'Main' ? '<span class="switch-state">Main</span>' : o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`
+    const list = [mainChat(), ...branches.filter((o) => !isMain(o) && hasCard(o)), ...branches.filter((o) => !hasCard(o))]
     openMenu(t, list.map((o) => [label(o), () => { focus = i; openBranch(o.id) }]), 'left')
     $('#menu').querySelectorAll('.menu-item')[list.findIndex((o) => o.id === cur)]?.focus() // Fokus auf dem offenen Chat
   }
@@ -909,9 +924,9 @@ $('#panes').addEventListener('click', (e) => {
     // Split: Menü mit allen Chats, die noch nicht offen sind; Auswahl öffnet sich in einer Pane daneben
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
     const open = new Set(panes.map((p) => p.id))
-    const list = [byId('main'), ...branches.filter((o) => o.id !== 'main' && hasCard(o)), ...branches.filter((o) => !hasCard(o))].filter((o) => !open.has(o.id))
+    const list = [mainChat(), ...branches.filter((o) => !isMain(o) && hasCard(o)), ...branches.filter((o) => !hasCard(o))].filter((o) => !open.has(o.id))
     if (!list.length) return toast('Alle Chats sind schon offen')
-    openMenu(t, list.map((o) => [`<span class="switch-name">${esc(o.name)}</span>${o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`, () => { focus = +t.dataset.splitPick; openBranch(o.id, true) }]))
+    openMenu(t, list.map((o) => [`<span class="switch-name">${esc(o.name)}</span>${isMain(o) && o.name !== 'Main' ? '<span class="switch-state">Main</span>' : o.state === 'merged' ? '<span class="switch-state">gemergt</span>' : o.state === 'discarded' ? '<span class="switch-state">verworfen</span>' : ''}`, () => { focus = +t.dataset.splitPick; openBranch(o.id, true) }]))
   }
   else if (t.dataset.model != null) {
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
@@ -1362,6 +1377,7 @@ canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.prevent
 let swallowClick = false // der Klick, der die Auswahl abbricht, soll keine Linie darunter öffnen
 function startPick(src) {
   if (!canMerge(src)) return busyHint(src)
+  if (branches.filter(hasCard).length < 2) return toast('Kein anderer offener Chat, in den du mergen kannst')
   closeOverlays(); closeMerge(); selected.clear()
   picking = src
   canvas.classList.add('is-picking')

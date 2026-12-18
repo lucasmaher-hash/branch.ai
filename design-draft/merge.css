@@ -4,6 +4,7 @@
 .merge-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap-md); }
 .merge-dialog .merge-head strong { min-width: 0; line-height: var(--h-control); } /* auf Höhe des X, lange Namen brechen um */
 .merge-head .icon-btn { flex: none; margin-right: calc(-1 * var(--pad-sm)); }
+#merge-note { margin: calc(-1 * var(--gap-sm)) 0 0; color: var(--text-secondary); }
 .merge-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-sm); }
 .merge-levels .btn { height: 36px; justify-content: center; }
 

@@ -143,7 +143,7 @@
 .dot-grid circle { fill: var(--alpha-2); }
 .graph .guides { display: none; }
 .graph { left: 0; }
-.lane.main .spine { stroke-width: 3; }
+.lane.main .spine, .lane.main .edge { stroke-width: 3; }
 .lane.main .node { r: 5; }
 .world .lane-heads { width: 0; height: 0; border: 0; }
 
@@ -538,6 +538,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 
 /* ---------- Feinschliff (18.12.2026) ---------- */
 /* Lange Namen und Nachrichten sprengen weder Karte noch Leiste */
+.chip.main { --c: var(--fill-accent); }
+.bcard-task .chip { margin-left: var(--gap-xs); vertical-align: 1px; }
 .bcard-task, .bcard li { overflow-wrap: anywhere; }
 .bcard-task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .world .bcard .bcard-task { padding-block: var(--pad-md) 0; margin-bottom: var(--pad-md); }
