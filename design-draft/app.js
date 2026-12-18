@@ -195,7 +195,8 @@ const chipFor = (b) => {
 }
 const hasCard = (b) => !['merged', 'discarded'].includes(b.state)
 const tipRow = (b) => Math.max(b.from, b.to)
-const mergeRowsInto = (b) => branches.filter((m) => m.state === 'merged' && m.parent === b.id).map((m) => m.mergeRow)
+const mergeTarget = (m) => byId(m.into || m.parent)
+const mergeRowsInto = (b) => branches.filter((m) => m.state === 'merged' && mergeTarget(m) === b).map((m) => m.mergeRow)
 const curve = (x1, y1, x2, y2) => { const k = Math.max(24, (x2 - x1) * 0.8); return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
 
 // ---------- Etagen (Lucas, 18.12.2026) ----------
@@ -212,7 +213,7 @@ const tipX = (p) => (hasCard(p) ? cardX(p) : tx(p, tipRow(p)) + CARD_GAP) + CARD
 function span(b) { // belegter Bereich in px auf der Etage
   const p = byId(b.parent)
   const start = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork)
-  const end = hasCard(b) ? tipX(b) : b.state === 'merged' ? tx(p, b.mergeRow) : Math.max(tx(b, b.to), tx(b, b.from) + 120)
+  const end = hasCard(b) ? tipX(b) : b.state === 'merged' ? tx(mergeTarget(b), b.mergeRow) : Math.max(tx(b, b.to), tx(b, b.from) + 120)
   return [start, end]
 }
 function layoutLevels() {
@@ -270,7 +271,7 @@ function renderTree({ layout = true } = {}) {
     if (b.id === 'main') g += `<line class="spine" x1="${x(0)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/><circle class="node start" cx="${x(0)}" cy="${Y}" r="4"/>`
     else if (rounds > 1) g += `<line class="spine" x1="${x(b.from)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/>`
     if (b.state === 'merged') {
-      const tg = byId(b.parent), mx = tx(tg, b.mergeRow)
+      const tg = mergeTarget(b), mx = tx(tg, b.mergeRow)
       g += `<path class="edge" d="${curve(x(b.to), Y, mx - 2, tg.pos)}"/><path class="arrow" d="M${mx - 8.5} ${tg.pos - 4.5} ${mx - 3} ${tg.pos} ${mx - 8.5} ${tg.pos + 4.5}"/>`
     }
     const merges = mergeRowsInto(b)
@@ -278,7 +279,7 @@ function renderTree({ layout = true } = {}) {
       const X = x(r)
       const isHead = r === b.to && !['merged', 'discarded'].includes(b.state)
       if (b.checkpoint === r) g += `<rect class="checkpoint" data-tip="Checkpoint · Runde ${r}|Zielgruppe und Ton festgelegt" x="${X - 5}" y="${Y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${X} ${Y})"/>`
-      else if (merges.includes(r)) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${branches.filter((m) => m.mergeRow === r && m.parent === b.id).map((m) => m.name).join(', ')} → ${b.name}" cx="${X}" cy="${Y}" r="4"/>`
+      else if (merges.includes(r)) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${branches.filter((m) => m.mergeRow === r && m.state === 'merged' && mergeTarget(m) === b).map((m) => m.name).join(', ')} → ${b.name}" cx="${X}" cy="${Y}" r="4"/>`
       else if (isHead && !hasCard(b)) g += `<circle class="head" cx="${X}" cy="${Y}" r="6"/>${focusedBranch() === b ? `<circle class="halo" cx="${X}" cy="${Y}" r="10"/>` : ''}`
       else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${r - b.from + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
     }
@@ -289,11 +290,15 @@ function renderTree({ layout = true } = {}) {
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
   $('#lane-heads').innerHTML = branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      <div class="card-ports">
+        <button class="card-port" data-port-fork="${b.id}" aria-label="Von ${esc(b.name)} abzweigen" data-title="Abzweigen">${icon('branch')}</button>
+        ${b.id !== 'main' ? `<button class="card-port" data-port-merge="${b.id}" aria-label="${esc(b.name)} mergen" data-title="Mergen">${icon('merge')}</button>` : ''}
+      </div>
     </div>` : `
-    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px" title="Klick: öffnen · Ziehen: verschieben">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join('')
+    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join('')
 }
 
 function renderSidebar() {
@@ -311,7 +316,7 @@ function paneChat(b, i) {
     : (p ? `<div class="empty-pane"><h3>Was willst du in ${esc(b.name)} ausprobieren?</h3><p>Dieser Branch kennt alles aus ${esc(p.name)} bis Runde ${b.fork}. Was du hier entscheidest, kommt erst mit dem Merge zurück.</p></div>`
       : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
-    ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(p.name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
+    ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(mergeTarget(b).name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
     : `<form class="composer" data-send="${i}" data-id="${b.id}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
         <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></div></form>`
   return `
@@ -576,9 +581,13 @@ $('#graph').addEventListener('mouseleave', () => ($('#tip').hidden = true))
 
 // ---------- Merge ----------
 let draft = null // aktueller Merge-Vorschlag mit Auswahl
-function openMerge() {
-  const b = focusedBranch(); const p = proposals[b?.id]; if (!p) return
-  draft = { b, items: p.items.map((it) => ({ ...it, on: true })), conflict: p.conflict && { ...p.conflict, pick: null } }
+function openMerge(src, target) {
+  const b = src || focusedBranch(); if (!b || b.id === 'main') return
+  const into = target || byId(b.parent)
+  // Ohne vorbereiteten Vorschlag (oder bei anderem Ziel als dem Eltern-Branch): Notizen des Branches als neue Einträge
+  const p = into.id === b.parent && proposals[b.id] ? proposals[b.id]
+    : { items: (b.notes?.length ? b.notes : [b.task || b.name]).map((n) => ({ type: 'new', kind: 'Ergebnis', text: esc(n), src: b.name + ' · Runde ' + tipRow(b) })) }
+  draft = { b, into, items: p.items.map((it) => ({ ...it, on: true })), conflict: p.conflict && { ...p.conflict, pick: null } }
   closeOverlays(); renderMerge(); $('#merge').hidden = false
   fit({ animate: true }) // Baum rückt über das Sheet, nichts bleibt verdeckt
   updateToolbar()
@@ -591,7 +600,7 @@ function closeMerge() {
 }
 function renderMerge() {
   const { b, items, conflict } = draft
-  const parent = byId(b.parent)
+  const parent = draft.into
   const n = (t) => items.filter((i) => i.type === t).length
   const count = items.filter((i) => i.on).length + (conflict?.pick ? 1 : 0)
   const blocked = conflict && !conflict.pick
@@ -631,7 +640,7 @@ $('#merge').addEventListener('click', (e) => {
 })
 function applyMerge() {
   const { b, items, conflict } = draft
-  const parent = byId(b.parent)
+  const parent = draft.into
   const fresh = items.filter((i) => i.on).map((i) => ({ kind: i.kind, text: i.text.replace(/<del>.*?<\/del> → /, ''), src: i.src, fresh: true }))
   if (conflict?.pick) {
     const v = { main: conflict.main, branch: conflict.branch, both: `${conflict.branch} (Alternative: ${conflict.main})` }[conflict.pick]
@@ -640,6 +649,7 @@ function applyMerge() {
   stateEntries.forEach((e) => (e.fresh = false)); stateEntries.push(...fresh)
   parent.to += 1
   b.state = 'merged'; b.mergeRow = parent.to; b.pending = 0
+  if (parent.id !== b.parent) b.into = parent.id
   branches.filter((o) => o.parent === parent.id && !['merged', 'discarded'].includes(o.state)).forEach((o) => (o.pending = (o.pending || 0) + fresh.length))
   delete proposals[b.id]
   render()
@@ -649,15 +659,16 @@ function applyMerge() {
 $('#btn-merge').onclick = () => ($('#merge').hidden ? openMerge() : closeMerge())
 
 // ---------- Abzweigen ----------
-$('#btn-fork').onclick = () => {
+$('#btn-fork').onclick = () => openFork($('#btn-fork'))
+function openFork(anchor) {
   const f = focusedBranch(); if (!f) return
   const pop = $('#fork-pop')
-  if (!pop.hidden) return closeFork()
+  if (!pop.hidden && anchor === $('#btn-fork')) return closeFork()
   $('#fork-sub').textContent = `Zweigt ab von ${f.name} bei Runde ${f.to} und kennt alles bis dahin.`
   pop.hidden = false; $('#btn-fork').setAttribute('aria-expanded', 'true')
   // direkt unter dem Button, innerhalb der Fläche
-  const b = $('#btn-fork').getBoundingClientRect(), c = canvas.getBoundingClientRect()
-  pop.style.top = b.bottom - c.top + 6 + 'px'
+  const b = anchor.getBoundingClientRect(), c = canvas.getBoundingClientRect()
+  pop.style.top = Math.min(b.bottom - c.top + 6, c.height - pop.offsetHeight - 8) + 'px'
   pop.style.left = Math.max(8, Math.min(b.left - c.left, c.width - pop.offsetWidth - 8)) + 'px'
   pop.style.right = 'auto'
   $('#fork-name').select()
@@ -1025,3 +1036,45 @@ $('#graph').addEventListener('mouseleave', () => document.querySelectorAll('.bmi
 const editable = (el) => el?.closest?.('input, textarea, [contenteditable="true"]')
 document.addEventListener('selectstart', (e) => { if (!editable(e.target)) e.preventDefault() })
 canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.preventDefault() })
+
+// ---------- Karten-Ports und Merge-Auswahl (Lucas, 18.12.2026) ----------
+// Hover über eine Karte zeigt rechts zwei Kreise: oben Abzweigen, unten Mergen.
+// Mergen dunkelt die Fläche ab, nur die offenen Chats bleiben hell und lassen sich als Ziel anklicken. Klick daneben oder Esc bricht ab.
+let picking = null
+function startPick(src) {
+  closeOverlays(); closeMerge()
+  picking = src
+  canvas.classList.add('is-picking')
+  document.querySelectorAll('.bcard').forEach((el) => {
+    el.classList.toggle('is-source', el.dataset.id === src.id)
+    el.classList.toggle('is-target', el.dataset.id !== src.id)
+  })
+}
+function endPick() {
+  if (!picking) return
+  picking = null
+  canvas.classList.remove('is-picking')
+  document.querySelectorAll('.bcard').forEach((el) => el.classList.remove('is-source', 'is-target'))
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  const port = e.target.closest(".card-port")
+  if (picking) {
+    const card = e.target.closest('.bcard.is-target')
+    const src = picking
+    endPick()
+    if (card && !port) { e.preventDefault(); e.stopPropagation(); openBranch(src.id); openMerge(src, byId(card.dataset.id)) }
+    else if (canvas.contains(e.target)) { e.preventDefault(); e.stopPropagation() } // Klick daneben: nur abbrechen
+    return
+  }
+  if (!port) return
+  e.preventDefault(); e.stopPropagation() // kein Ziehen der Karte
+  if (port.dataset.portFork) {
+    // Lage vor dem Neuzeichnen merken: Popover erscheint rechts neben dem Kreis
+    const r = port.getBoundingClientRect()
+    openBranch(port.dataset.portFork)
+    openFork({ getBoundingClientRect: () => ({ left: r.right + 8, bottom: r.top - 6 }) })
+  }
+  else if (port.dataset.portMerge) startPick(byId(port.dataset.portMerge))
+}, true)
+document.addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') { e.stopPropagation(); endPick() } }, true)
