@@ -364,3 +364,22 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .world .lane-head.bcard.is-target:hover { box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md); }
 .world .lane-head.bcard.is-source { box-shadow: 0 0 0 1.5px var(--fill-accent), var(--shadow-md); }
 .canvas.is-picking .world .lane-head.bcard.is-active:not(.is-source):not(:hover) { box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); }
+
+/* Schwebende Karte beim Ziehen, Merge per Drop (Lucas, 18.12.2026). Karten bleiben beim Neuzeichnen erhalten, daher laufen diese Übergänge weich. */
+.world .lane-head.bcard {
+  transition: box-shadow var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out), opacity var(--dur-base) ease;
+}
+.world .lane-head.bcard.is-floating {
+  z-index: 3; cursor: grabbing; scale: 1.03;
+  box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg);
+}
+.world .lane-head.bcard.is-floating.is-merging { scale: .92; opacity: .9; }
+.world .lane-head.bcard.is-drop-target {
+  scale: 1.04;
+  box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md);
+}
+.world .lane-head.bcard.is-drop-pulse { animation: drop-pulse 520ms var(--ease-out); }
+@keyframes drop-pulse {
+  0% { box-shadow: 0 0 0 2px var(--fill-accent), 0 0 0 0 color-mix(in srgb, var(--fill-accent) 40%, transparent); }
+  100% { box-shadow: 0 0 0 1.5px var(--fill-accent), 0 0 0 16px color-mix(in srgb, var(--fill-accent) 0%, transparent); }
+}

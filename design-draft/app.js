@@ -250,6 +250,62 @@ function layoutLevels() {
   branches.forEach((b) => { if (b !== dragged) b.pos = 160 + (b.level - top) * LANE })
 }
 
+// ---------- Schwebende Karte und Merge per Drop (Lucas, 18.12.2026) ----------
+// Beim Ziehen folgt die Karte dem Zeiger: waagerecht ganz, senkrecht halb (weiches Einrasten auf die Etage).
+// Liegt der Zeiger über einer anderen offenen Karte, folgt sie ganz und Loslassen startet den Merge dorthin.
+const SOFT = 0.55 // wie stark die Karte senkrecht dem Zeiger folgt, solange sie auf ihrer Etage einrastet
+let settle = null // Rückweg der Karte nach dem Loslassen
+let dropPulse = null
+function floatOf(b) {
+  if (drag?.kind === 'lane' && drag.moved && drag.b === b && drag.desired != null) return { x: drag.fx, y: (drag.desired - b.pos) * drag.k }
+  if (settle?.id === b.id) return settle
+  return null
+}
+function cardState(b) {
+  let c = ''
+  if (drag?.kind === 'lane' && drag.moved && drag.b === b) c += ' is-floating' + (drag.target ? ' is-merging' : '')
+  if (drag?.target === b.id) c += ' is-drop-target'
+  if (dropPulse === b.id) c += ' is-drop-pulse'
+  return c
+}
+// Karten werden wiederverwendet statt neu gebaut: so laufen CSS-Übergänge (Schatten, Skalierung) weich durch
+function reconcileHeads(html) {
+  const host = $('#lane-heads'), tpl = document.createElement('div'); tpl.innerHTML = html
+  const key = (el) => el.dataset.id + (el.classList.contains('bcard') ? ':c' : ':m')
+  const old = new Map([...host.children].map((el) => [key(el), el]))
+  for (const n of [...tpl.children]) {
+    const el = old.get(key(n))
+    if (!el) { host.appendChild(n); continue }
+    old.delete(key(n))
+    if (el.className !== n.className) el.className = n.className
+    el.style.left = n.style.left; el.style.top = n.style.top; el.style.translate = n.style.translate
+    if (el.innerHTML !== n.innerHTML) el.innerHTML = n.innerHTML
+  }
+  old.forEach((el) => el.remove())
+}
+function cardUnder(cx, cy, exceptId) {
+  for (const el of document.querySelectorAll('#lane-heads .bcard')) {
+    if (el.dataset.id === exceptId) continue
+    const r = el.getBoundingClientRect()
+    if (cx >= r.left - 6 && cx <= r.right + 6 && cy >= r.top - 6 && cy <= r.bottom + 6) return el.dataset.id
+  }
+  return null
+}
+// Karte gleitet nach dem Loslassen weich an ihren Platz zurück (ease-out, wie das Einrasten)
+let settleAnim = 0
+function settleFloat(b, f) {
+  cancelAnimationFrame(settleAnim)
+  if (!f) { settle = null; return }
+  const t0 = performance.now(), D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320
+  const step = (now) => {
+    const k = D ? Math.min(1, (now - t0) / D) : 1, e = 1 - Math.pow(1 - k, 3)
+    settle = k < 1 ? { id: b.id, x: f.x * (1 - e), y: f.y * (1 - e) } : null
+    renderTree({ layout: false })
+    settleAnim = k < 1 ? requestAnimationFrame(step) : 0
+  }
+  settleAnim = requestAnimationFrame(step)
+}
+
 function renderTree({ layout = true } = {}) {
   if (layout) layoutLevels()
   const maxRow = Math.max(...branches.map((b) => Math.max(b.to, b.from, b.mergeRow ?? 0)))
@@ -283,14 +339,14 @@ function renderTree({ layout = true } = {}) {
       else if (isHead && !hasCard(b)) g += `<circle class="head" cx="${X}" cy="${Y}" r="6"/>${focusedBranch() === b ? `<circle class="halo" cx="${X}" cy="${Y}" r="10"/>` : ''}`
       else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${r - b.from + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
     }
-    if (hasCard(b)) g += `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${cardX(b)}" y2="${Y}"/>`
+    if (hasCard(b)) { const f = floatOf(b); g += f ? `<path class="spine" d="${curve(x(tipRow(b)), Y, cardX(b) + f.x, Y + f.y)}"/>` : `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${cardX(b)}" y2="${Y}"/>` }
     if (rounds < 1 && !hasCard(b)) g += `<circle class="node pending" cx="${x(b.from)}" cy="${Y}" r="6"/>`
     return `<g class="lane ${laneColorClass(b)}" data-id="${b.id}">${g}</g>`
   }).join('')
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
-  $('#lane-heads').innerHTML = branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px">
+  reconcileHeads(branches.map((b) => hasCard(b) ? `
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}${cardState(b)}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px;${floatOf(b) ? ` translate:${floatOf(b).x}px ${floatOf(b).y}px;` : ''}">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       <div class="card-ports">
@@ -298,7 +354,7 @@ function renderTree({ layout = true } = {}) {
         ${b.id !== 'main' ? `<button class="card-port" data-port-merge="${b.id}" aria-label="${esc(b.name)} mergen" data-title="Mergen">${icon('merge')}</button>` : ''}
       </div>
     </div>` : `
-    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join('')
+    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join(''))
 }
 
 function renderSidebar() {
@@ -527,10 +583,20 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (!drag.moved || drag.b.id === 'main') return
   world.classList.add('is-dragging')
-  // Einrasten schon beim Ziehen: ab der halben Etagenhöhe gleitet der Branch auf die nächste Etage
   const b = drag.b
-  let lvl = drag.l0 + Math.round(dy / LANE)
-  if (lvl === 0) lvl = b.parent === 'main' ? Math.sign(dy) || b.side : b.side
+  if (drag.desired == null) { cancelAnimationFrame(settleAnim); drag.p0 = b.pos; settle = null; drag.k = SOFT }
+  // Ziel unter dem Zeiger? Dann folgt die Karte ganz, und die Etage bleibt, wo sie ist
+  drag.target = hasCard(b) ? cardUnder(e.clientX, e.clientY, b.id) : null
+  drag.k += ((drag.target ? 1 : SOFT) - drag.k) * 0.35
+  drag.fx = (e.clientX - drag.sx) / view.z
+  drag.desired = drag.p0 + dy
+  renderTree({ layout: false })
+  if (drag.target) return
+  // Einrasten beim Ziehen: ab der halben Etagenhöhe gleitet der Branch auf die nächste Etage
+  // Wechsel erst ab 60 % der Etagenhöhe (weniger sprunghaft); über Main hinweg erst, wenn die Etage jenseits erreicht ist
+  const steps = Math.sign(dy) * Math.floor(Math.abs(dy) / LANE + 0.4)
+  let lvl = drag.l0 + steps
+  if (lvl === 0) lvl = Math.sign(drag.l0) || b.side
   if (lvl === drag.lvl) return
   drag.lvl = lvl
   if (b.parent === 'main') b.side = Math.sign(lvl)
@@ -541,7 +607,7 @@ canvas.addEventListener('pointermove', (e) => {
   // Kommt oben eine Etage dazu oder fällt weg, verschiebt sich alles: Ansicht gegenrechnen, damit der Baum ruhig bleibt
   const shift = (m0 - branches.reduce((m, o) => Math.min(m, o.level), 0)) * LANE
   const from = new Map(branches.map((o) => [o.id, shown.get(o.id) + shift]))
-  if (shift) { view.y -= shift * view.z; applyView() }
+  if (shift) { view.y -= shift * view.z; applyView(); drag.p0 += shift; drag.desired += shift }
   animateSnap(from)
 })
 // Weiches Einrasten: alle Zeilen gleiten von der losgelassenen Lage auf ihre Etage (ease-out, 280 ms)
@@ -561,8 +627,15 @@ function animateSnap(from) {
 canvas.addEventListener('pointerup', (e) => {
   if (drag?.kind === 'lane' && !drag.moved) openBranch(drag.b.id, e.metaKey)
   else if (drag?.kind === 'lane' && drag.moved) {
-    // Etage steht schon fest (beim Ziehen eingerastet): nur speichern und Ansicht anpassen
-    drag = null; world.classList.remove('is-dragging'); save(); if (autoFit) fit({ animate: true }); return
+    // Etage steht schon fest (beim Ziehen eingerastet). Über einer anderen Karte losgelassen: Merge dorthin
+    const b = drag.b, target = drag.target && byId(drag.target), f = floatOf(b)
+    drag = null; world.classList.remove('is-dragging')
+    settle = f && { id: b.id, ...f }; settleFloat(b, f)
+    if (target) {
+      dropPulse = target.id; setTimeout(() => { dropPulse = null; renderTree({ layout: false }) }, 520)
+      openBranch(b.id); openMerge(b, target)
+    } else { save(); if (autoFit) fit({ animate: true }) }
+    return
   }
   drag = null; canvas.classList.remove('is-panning'); world.classList.remove('is-dragging')
 })
