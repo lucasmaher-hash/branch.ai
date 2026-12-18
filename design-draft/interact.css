@@ -367,8 +367,8 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md);
 }
 .world .lane-head.bcard.is-drop-pulse { animation: drop-pulse 520ms var(--ease-out); }
-/* Neue Karte wächst aus dem Port ihres Eltern-Branches, gemergte Karte gleitet unter ihr Ziel (JS: relayout, dockCard) */
-.world .lane-head.bcard.is-new { animation: card-born var(--dur-sheet) var(--ease-out); }
+/* Neue Karte kommt unter der Karte ihres Eltern-Branches hervor, gemergte Karte gleitet unter ihr Ziel (JS: relayout, dockCard) */
+.world .lane-head.bcard.is-new { z-index: -1; animation: card-born var(--dur-sheet) var(--ease-out); }
 @keyframes card-born { from { opacity: 0; scale: .92; } }
 .world .lane-head.bcard.is-docking { z-index: 0; pointer-events: none; transition: none; }
 @keyframes drop-pulse {
@@ -506,3 +506,31 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
 .composer-foot { min-width: 0; overflow: hidden; }
 @container pane (max-width: 440px) { .foot-effort, .foot-meter { display: none; } }
 @container pane (max-width: 360px) { .foot-model { display: none; } }
+
+/* Nichts zu mergen: Button bleibt lesbar, ein Klick erklärt, warum (Lucas, 18.12.2026) */
+.foot-btn[aria-disabled="true"], .card-port[aria-disabled="true"] { opacity: .4; cursor: default; }
+.foot-btn[aria-disabled="true"]:hover { background: none; }
+.card-port[aria-disabled="true"]:hover { transform: none; }
+
+/* Karte auf den Chat ziehen: Zielfläche und Namensschild (Lucas, 18.12.2026, Vorbild Claude Desktop) */
+.drop-zone {
+  position: fixed; z-index: var(--z-modal); pointer-events: none; box-sizing: border-box;
+  display: grid; place-items: center;
+  border: 2px solid var(--fill-accent); border-radius: var(--radius-panel);
+  background: color-mix(in srgb, color-mix(in srgb, var(--fill-accent) 18%, var(--bg-page)) 82%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-snap) ease, left var(--dur-base) var(--ease-out), width var(--dur-base) var(--ease-out);
+}
+.drop-zone.is-on { opacity: 1; }
+.drop-zone span {
+  padding: var(--pad-sm) var(--pad-lg); border-radius: var(--radius-full);
+  background: var(--fill-accent); color: var(--text-on-fill);
+  font-size: var(--size-body); font-weight: var(--weight-medium); white-space: nowrap;
+}
+.drag-chip {
+  position: fixed; left: 12px; top: 12px; z-index: var(--z-toast); pointer-events: none;
+  padding: var(--pad-sm) var(--pad-lg); border-radius: var(--radius-full);
+  background: var(--bg-surface); color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
+  font-size: var(--size-body); white-space: nowrap;
+}
