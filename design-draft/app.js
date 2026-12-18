@@ -189,7 +189,6 @@ const chipFor = (b) => {
   if (b.state === 'merged') out.push('<span class="chip merged">gemergt</span>')
   if (b.state === 'discarded') out.push('<span class="chip discarded">verworfen</span>')
   if (b.state === 'conflict') out.push('<span class="chip conflict">Konflikt</span>')
-  if (b.state === 'open') out.push('<span class="chip plain open">offen</span>')
   return out.join('')
 }
 const hasCard = (b) => !['merged', 'discarded'].includes(b.state)
@@ -377,7 +376,12 @@ function paneChat(b, i) {
         <textarea rows="1" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
         <button class="composer-btn" type="button" data-dummy="Sprachmodus" aria-label="Sprachmodus" data-title="Sprachmodus">${icon('wave')}</button>
         <button class="composer-btn" type="button" data-dummy="Diktieren" aria-label="Diktieren" data-title="Diktieren">${icon('mic')}</button>
-        <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>`
+        <button class="send" type="submit" aria-label="Senden" data-title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></form>
+      <div class="composer-foot">
+        <button class="foot-btn" type="button" data-foot-fork="${i}" data-title="Neuen Branch von ${esc(b.name)} abzweigen">${icon('branch')}Abzweigen</button>
+        ${b.id !== 'main' ? `<button class="foot-btn" type="button" data-foot-merge="${i}" data-title="${esc(b.name)} in einen anderen Chat mergen">${icon('merge')}Mergen</button>` : ''}
+        <button class="foot-btn foot-model" type="button" data-dummy="Modellwahl" data-title="Modell und Aufwand">Opus 5.5 <span class="foot-effort">High</span><span class="foot-meter" aria-hidden="true"><span></span></span></button>
+      </div>`
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
@@ -781,6 +785,8 @@ $('#panes').addEventListener('click', (e) => {
   if (comp && !e.target.closest('button, textarea')) comp.querySelector('textarea').focus()
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.dummy) { toast(`${t.dataset.dummy}: im Entwurf nur Attrappe`); return }
+  if (t.dataset.footFork != null) { const i = +t.dataset.footFork; focus = i; renderTree(); updateToolbar(); openFork($(`[data-pane="${i}"] [data-foot-fork]`) || t); return }
+  if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); startPick(b); return }
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
@@ -923,7 +929,7 @@ $('#open-state').addEventListener('click', () => {
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
   if (!e.target.closest('#menu, [data-menu], [data-switch]')) closeMenu()
-  if (!e.target.closest('#fork-pop, #btn-fork')) closeFork()
+  if (!e.target.closest('#fork-pop, #btn-fork, [data-foot-fork]')) closeFork()
 })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
 const toggleRight = () => { $('#window').classList.toggle('right-closed'); updateToolbar() }

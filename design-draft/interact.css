@@ -420,3 +420,22 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--fil
   border-radius: var(--radius); background: var(--fill-primary); color: var(--text-on-fill);
 }
 .composer-line .send:hover { background: var(--fill-primary); opacity: .85; }
+
+/* Zeile unter dem Eingabefeld: links Abzweigen und Mergen, rechts Modell und Aufwand (Lucas, 18.12.2026) */
+.composer.composer-line { margin-bottom: var(--gap-xs); }
+.composer-foot {
+  flex: none; display: flex; align-items: center; gap: var(--gap-sm);
+  margin: 0 var(--pad-lg) var(--pad-md); padding: 0 var(--gap-xs);
+}
+.foot-btn {
+  height: 28px; display: inline-flex; align-items: center; gap: var(--gap-xs);
+  padding: 0 var(--gap-xs); border-radius: var(--radius);
+  font-size: var(--size-body); color: var(--text-primary); background: none;
+  transition: background var(--dur-snap) var(--ease-out);
+}
+.foot-btn:hover { background: var(--bg-hover); }
+.foot-btn .icon { width: 16px; height: 16px; }
+.foot-model { margin-left: auto; gap: var(--gap-sm); }
+.foot-effort { color: var(--text-muted); }
+.foot-meter { width: 28px; height: 10px; border-radius: var(--radius-full); background: var(--alpha-1); padding: 2px; display: inline-flex; }
+.foot-meter span { flex: 1; border-radius: var(--radius-full); background: var(--yellow-450); }
