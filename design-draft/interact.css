@@ -330,3 +330,8 @@ button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* Texte im Baum (Labels wie „Layout · gemergt“) erscheinen nur beim Hovern (Lucas, 18.12.2026) */
 .world .lane-head.bmini { opacity: 0; transition: opacity var(--dur-base) ease; }
 .world .lane-head.bmini:hover, .world .lane-head.bmini.is-hover { opacity: 1; }
+/* Nichts markierbar, auch nicht beim Ziehen (Lucas, 18.12.2026). Eingabefelder bleiben normal bedienbar. */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+::selection { background: transparent; }
+input::selection, textarea::selection { background: color-mix(in srgb, var(--fill-accent) 25%, transparent); }
