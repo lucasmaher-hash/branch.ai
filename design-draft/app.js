@@ -1031,13 +1031,12 @@ function mockReply(text, b) {
 
 // ---------- Speichern im Browser ----------
 const KEY = 'branch-ai-draft-v1'
-let saveTimer
-function save() {
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    const clean = JSON.parse(JSON.stringify(DATA)); Object.values(clean).forEach((d) => Object.values(d.messages).forEach((list) => list.forEach((m, i) => m.typing && list.splice(i, 1))))
-    localStorage.setItem(KEY, JSON.stringify({ DATA: clean, projects, activeProject }))
-  }, 200)
+let saveTimer = null // gesetzt, solange eine Änderung noch nicht gespeichert ist
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 200) }
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null
+  const clean = JSON.parse(JSON.stringify(DATA)); Object.values(clean).forEach((d) => Object.values(d.messages).forEach((list) => list.forEach((m, i) => m.typing && list.splice(i, 1))))
+  localStorage.setItem(KEY, JSON.stringify({ DATA: clean, projects, activeProject }))
 }
 function restore() {
   try {
@@ -1045,6 +1044,16 @@ function restore() {
     Object.keys(DATA).forEach((k) => delete DATA[k]); Object.assign(DATA, s.DATA)
     projects.splice(0, projects.length, ...s.projects); activeProject = Math.min(s.activeProject || 0, projects.length - 1)
   } catch { localStorage.removeItem(KEY) }
+}
+// Nach dem automatischen Neuladen dieselben Chats wieder öffnen
+const VIEW_KEY = 'branch-ai-view'
+function restoreView() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY)); sessionStorage.removeItem(VIEW_KEY)
+    if (!v || v.activeProject !== activeProject || !v.panes.length || !v.panes.every((p) => byId(p.id))) return
+    panes = v.panes; focus = v.focus
+    if (v.full) toggleFull(true)
+  } catch {}
 }
 function resetDemo() { localStorage.removeItem(KEY); location.reload() }
 
@@ -1293,8 +1302,36 @@ let storedMode = null; try { storedMode = localStorage.getItem('branch-ai-mode')
 setMode(location.hash.includes('dark') ? 'dark' : storedMode || 'light')
 restore()
 if (projects[activeProject]?.full && DATA[projects[activeProject].name]) loadProject(projects[activeProject].name)
+restoreView()
 fitPaneWidth(); render(); renderTabs(); applyView()
 if (location.hash.includes('merge')) openMerge()
+
+// ---------- Neue Version: lädt sich selbst neu, sobald man zum Tab zurückkehrt (Lucas, 18.12.2026) ----------
+// Maßgeblich ist die Nummer ?v= in index.html. Offene Chats und Vollbild bleiben, Angefangenes wird nie verworfen.
+const versionIn = (html) => html.match(/app\.js\?v=(\d+)/)?.[1]
+const VERSION = versionIn(document.documentElement.innerHTML)
+const isBusy = () => drag || picking || !$('#merge').hidden || !$('#fork-pop').hidden || !$('#finder').hidden || $('.title-input')
+  || Object.values(drafts).some((d) => d?.trim()) || Object.values(messages).some((list) => list.some((m) => m.typing))
+function reloadNow() {
+  if (saveTimer) saveNow() // nur Ungespeichertes: ein alter Tab soll den Stand eines neueren nicht überschreiben
+  sessionStorage.setItem(VIEW_KEY, JSON.stringify({ activeProject, panes, focus, full: $('#window').classList.contains('chat-full') }))
+  location.reload()
+}
+let checking = false
+async function checkVersion() {
+  if (checking || document.hidden) return
+  checking = true
+  try {
+    const next = versionIn(await (await fetch(location.pathname, { cache: 'no-store' })).text())
+    if (next && next !== VERSION && sessionStorage.getItem(VIEW_KEY + '-v') !== next) {
+      if (isBusy()) toast('Neue Version verfügbar', ['Neu laden', reloadNow])
+      else { sessionStorage.setItem(VIEW_KEY + '-v', next); reloadNow() } // je Version nur einmal, sonst droht eine Schleife
+    }
+  } catch {} // offline oder Server aus: einfach weiterarbeiten
+  checking = false
+}
+addEventListener('focus', checkVersion)
+document.addEventListener('visibilitychange', checkVersion)
 
 // Label eines gemergten oder verworfenen Branches erscheint, solange seine Linie gehovert wird
 $('#graph').addEventListener('mouseover', (e) => {
