@@ -5,7 +5,7 @@ const icon = (id) => `<svg class="icon"><use href="#i-${id}"/></svg>`
 
 // ---------- Daten ----------
 // Waagerecht: Zeit läuft nach rechts (t), jeder Branch ist eine Zeile (pos = senkrechte Lage)
-const LANE = 120, STEP = 44, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
+const LANE = 120, STEP = 60, T0 = 24, HEAD_W = 0, CARD_GAP = 14, CARD_W = 176
 const t = (r) => T0 + r * STEP
 
 // state: main · open · conflict · merged · discarded   ·   pending = Einträge aus dem Eltern-Branch, die noch fehlen
@@ -202,10 +202,15 @@ const curve = (x1, y1, x2, y2) => { const k = Math.max(24, (x2 - x1) * 0.8); ret
 // Feste Ebenen im Abstand LANE. Main ist Ebene 0. Ein Branch liegt eine Ebene weiter außen als sein Eltern-Branch,
 // auf dessen Seite (oben = negativ, unten = positiv). Ist die Etage in seinem Zeitraum belegt, rückt er eine weiter nach außen.
 // Wer zeitlich hintereinander liegt, teilt sich die Etage.
-const CARD_ROUNDS = Math.ceil((CARD_GAP + CARD_W) / STEP)
-function span(b) {
-  const end = hasCard(b) ? tipRow(b) + CARD_ROUNDS : b.state === 'merged' ? b.mergeRow : b.to + 1
-  return [b.fork, end]
+// x einer Runde in einem Branch. off schiebt Branches nach rechts, die an der Spitze (Karte) ihres Eltern-Branches abzweigen
+const tx = (b, r) => t(r) + (b?.off || 0)
+const forksFromTip = (b, p) => hasCard(p) && b.fork >= tipRow(p)
+const tipX = (p) => tx(p, tipRow(p)) + CARD_GAP + CARD_W // rechter Rand (Port) der Karte
+function span(b) { // belegter Bereich in px auf der Etage
+  const p = byId(b.parent)
+  const start = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork)
+  const end = hasCard(b) ? tipX(b) : b.state === 'merged' ? tx(p, b.mergeRow) : Math.max(tx(b, b.to), tx(b, b.from) + 120)
+  return [start, end]
 }
 function layoutLevels() {
   const main = byId('main'); if (!main) return
@@ -213,9 +218,13 @@ function layoutLevels() {
   branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
   const dragged = drag?.kind === 'lane' && drag.moved ? drag.b : null
   const taken = new Map() // Ebene → belegte Zeiträume
-  main.level = 0
-  branches.filter((b) => b !== main && b !== dragged)
-    .sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
+  main.level = 0; main.off = 0
+  const ordered = branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
+  ordered.forEach((b) => { // Verschiebung: Abzweig von der Spitze startet rechts vom Port der Eltern-Karte
+    const p = byId(b.parent)
+    b.off = forksFromTip(b, p) ? Math.max(p.off || 0, tipX(p) + 48 - t(b.from)) : p.off || 0
+  })
+  ordered.filter((b) => b !== dragged)
     .forEach((b) => {
       const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
       let level = p.level + side
@@ -232,7 +241,7 @@ function layoutLevels() {
 function renderTree() {
   layoutLevels()
   const maxRow = Math.max(...branches.map((b) => Math.max(b.to, b.from, b.mergeRow ?? 0)))
-  const w = Math.max(...branches.map((b) => t(tipRow(b)) + CARD_GAP + CARD_W)) + 48
+  const w = Math.max(...branches.map((b) => tipX(b))) + 48
   const h = Math.max(...branches.map((b) => b.pos)) + 100
   const svg = $('#graph')
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
@@ -244,36 +253,36 @@ function renderTree() {
     const p = byId(b.parent)
     const Y = b.pos
     const rounds = b.to - b.from + 1
-    let g = `<rect class="hit" x="${t(b.from) - 14}" y="${Y - 14}" width="${Math.max(28, t(b.to) - t(b.from) + 28)}" height="28"/>`
-    if (p) { const fromTip = hasCard(p) && b.fork >= tipRow(p); const sx = fromTip ? t(tipRow(p)) + CARD_GAP + CARD_W : t(b.fork); g += `<path class="edge" d="${curve(sx, p.pos, Math.max(t(b.from), sx + 48), Y)}"/>` }
-    if (b.id === 'main') g += `<line class="spine" x1="${t(0)}" y1="${Y}" x2="${t(b.to)}" y2="${Y}"/><circle class="node start" cx="${t(0)}" cy="${Y}" r="4"/>`
-    else if (rounds > 1) g += `<line class="spine" x1="${t(b.from)}" y1="${Y}" x2="${t(b.to)}" y2="${Y}"/>`
+    const x = (r) => tx(b, r)
+    let g = `<rect class="hit" x="${x(b.from) - 14}" y="${Y - 14}" width="${Math.max(28, x(b.to) - x(b.from) + 28)}" height="28"/>`
+    if (p) { const sx = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork); g += `<path class="edge" d="${curve(sx, p.pos, Math.max(x(b.from), sx + 48), Y)}"/>` }
+    if (b.id === 'main') g += `<line class="spine" x1="${x(0)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/><circle class="node start" cx="${x(0)}" cy="${Y}" r="4"/>`
+    else if (rounds > 1) g += `<line class="spine" x1="${x(b.from)}" y1="${Y}" x2="${x(b.to)}" y2="${Y}"/>`
     if (b.state === 'merged') {
-      const tg = byId(b.parent), mx = t(b.mergeRow)
-      g += `<path class="edge" d="${curve(t(b.to), Y, mx - 2, tg.pos)}"/><path class="arrow" d="M${mx - 8.5} ${tg.pos - 4.5} ${mx - 3} ${tg.pos} ${mx - 8.5} ${tg.pos + 4.5}"/>`
+      const tg = byId(b.parent), mx = tx(tg, b.mergeRow)
+      g += `<path class="edge" d="${curve(x(b.to), Y, mx - 2, tg.pos)}"/><path class="arrow" d="M${mx - 8.5} ${tg.pos - 4.5} ${mx - 3} ${tg.pos} ${mx - 8.5} ${tg.pos + 4.5}"/>`
     }
     const merges = mergeRowsInto(b)
     for (let r = b.from; r <= b.to; r++) {
-      const X = t(r)
+      const X = x(r)
       const isHead = r === b.to && !['merged', 'discarded'].includes(b.state)
       if (b.checkpoint === r) g += `<rect class="checkpoint" data-tip="Checkpoint · Runde ${r}|Zielgruppe und Ton festgelegt" x="${X - 5}" y="${Y - 5}" width="10" height="10" rx="1.5" transform="rotate(45 ${X} ${Y})"/>`
       else if (merges.includes(r)) g += `<circle class="node merge-commit" data-tip="Merge · Runde ${r}|${branches.filter((m) => m.mergeRow === r && m.parent === b.id).map((m) => m.name).join(', ')} → ${b.name}" cx="${X}" cy="${Y}" r="4"/>`
       else if (isHead && !hasCard(b)) g += `<circle class="head" cx="${X}" cy="${Y}" r="6"/>${focusedBranch() === b ? `<circle class="halo" cx="${X}" cy="${Y}" r="10"/>` : ''}`
       else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${r - b.from + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
     }
-    if (hasCard(b)) g += `<line class="spine" x1="${t(Math.max(b.from, b.to)) - (rounds < 1 ? 0 : 0)}" y1="${Y}" x2="${t(Math.max(b.from, b.to)) + CARD_GAP}" y2="${Y}"/>`
-    if (rounds < 1 && !hasCard(b)) g += `<circle class="node pending" cx="${t(b.from)}" cy="${Y}" r="6"/>`
-    if (b.state === 'discarded') { const X = t(b.to) + 24; g += `<path class="end-x" d="M${X - 4} ${Y - 4} ${X + 4} ${Y + 4}M${X + 4} ${Y - 4} ${X - 4} ${Y + 4}"/>` }
+    if (hasCard(b)) g += `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${x(tipRow(b)) + CARD_GAP}" y2="${Y}"/>`
+    if (rounds < 1 && !hasCard(b)) g += `<circle class="node pending" cx="${x(b.from)}" cy="${Y}" r="6"/>`
     return `<g class="lane ${laneColorClass(b)}" data-id="${b.id}">${g}</g>`
   }).join('')
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
   $('#lane-heads').innerHTML = branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${t(tipRow(b)) + CARD_GAP}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${tx(b, tipRow(b)) + CARD_GAP}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     </div>` : `
-    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${t(b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px" title="Klick: öffnen · Ziehen: verschieben">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join('')
+    <div class="lane-head bmini ${b.state}" data-id="${b.id}" style="left:${tx(b, b.from) - 6}px; top:${b.pos + (b.state === 'discarded' ? 12 : -32)}px" title="Klick: öffnen · Ziehen: verschieben">${esc(b.name)} · ${b.state === 'merged' ? 'gemergt' : 'verworfen'}</div>`).join('')
 }
 
 function renderSidebar() {
@@ -456,7 +465,7 @@ function fit({ animate } = {}) {
   autoFit = true
   if (animate) animateView()
   const r = canvas.getBoundingClientRect()
-  const w = Math.max(...branches.map((b) => t(tipRow(b)) + CARD_GAP + CARD_W)) + 24
+  const w = Math.max(...branches.map((b) => tipX(b))) + 24
   const h = Math.max(...branches.map((b) => b.pos)) + 100
   const sheet = $('#merge').hidden ? 0 : $('#merge').offsetHeight + 8
   const availH = r.height - 56 - sheet - 16
