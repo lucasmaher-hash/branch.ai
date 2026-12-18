@@ -66,12 +66,13 @@ const mergedInto = (b) => branches.filter((m) => m.state === 'merged' && mergeTa
 const curve = (x1, y1, x2, y2) => { const dx = x2 - x1, k = dx < 0 ? Math.min(24, -dx) : dx * 0.8; return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}` }
 
 // Eine Uhr für Baum und Kamera: step(e, fertig) läuft je Bild mit ease-out, Rückgabe bricht ab
-function tween(dur, step) {
+const easeOut = (k) => 1 - Math.pow(1 - k, 3), easeInOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(2 - 2 * k, 3) / 2)
+function tween(dur, step, ease = easeOut) {
   const D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : dur, t0 = performance.now()
   let raf = requestAnimationFrame(function frame(now) {
     const k = D ? Math.min(1, Math.max(0, (now - t0) / D)) : 1
     if (k < 1) raf = requestAnimationFrame(frame)
-    step(1 - Math.pow(1 - k, 3), k === 1)
+    step(ease(k), k === 1)
   })
   return () => cancelAnimationFrame(raf)
 }
@@ -524,15 +525,17 @@ function applyView() {
 }
 // Kamerafahrt, gleiche Uhr wie der Baum. Wer selbst scrollt, zoomt oder schiebt, übernimmt sofort
 let cam = null, stopCam = null
-function moveView(to, dur) {
+// Weite Fahrten zoomen in gleichen Verhältnissen statt in gleichen Schritten, sonst rast der Anfang beim Heranzoomen
+function moveView(to, dur, ease) {
   stopCam?.(); cam = null
   if (!dur) { Object.assign(view, to); applyView(); return }
   cam = { from: { ...view }, to: { ...view, ...to } }
   stopCam = tween(dur, (e, done) => {
-    for (const k of ['x', 'y', 'z']) view[k] = mix(cam.from[k], cam.to[k], e)
+    const a = cam.from.z, b = cam.to.z, m = Math.abs(b / a - 1) < 0.01 ? e : (a * Math.pow(b / a, e) - a) / (b - a)
+    for (const k of ['x', 'y', 'z']) view[k] = mix(cam.from[k], cam.to[k], m)
     if (done) cam = null
     applyView()
-  })
+  }, ease)
 }
 const holdView = () => { autoFit = false; stopCam?.(); cam = null }
 function zoomAt(cx, cy, factor) {
@@ -559,6 +562,20 @@ function fit({ animate, dur = 320 } = {}) {
   moveView({ z, x: (r.width - w * z) / 2, y: 56 + Math.max(0, (availH - h * z) / 2) - top * z }, animate ? dur : 0)
 }
 // Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreis rechts daneben zu sehen ist
+// Leertaste: von überall zurück zu den offenen Chats, wie der Standort-Knopf in einer Karten-App (Lucas, 18.12.2026).
+// Die Karten stehen mittig übereinander und sind alle ganz zu sehen, höchstens 1,4-fach vergrößert
+const HOME_Z = 1.4, HOME_MS = 1000
+function goHome() {
+  const r = canvas.getBoundingClientRect(), open = branches.filter(hasCard)
+  if (r.width < 120 || r.height < 160 || !open.length) return false // Fläche verdeckt, z. B. Chat im Vollbild
+  const cards = open.map((b) => ({ y: geo.get(b.id).y - 18, h: $(`#lane-heads .bcard[data-id="${b.id}"]`)?.offsetHeight || 80 }))
+  const top = Math.min(...cards.map((c) => c.y)), h = Math.max(...cards.map((c) => c.y + c.h)) - top
+  const z = Math.max(0.1, Math.min(HOME_Z, (r.width - 48) / CARD_W, (r.height - 2 * 56) / h))
+  const cx = geo.get(open[0].id).cx + CARD_W / 2 // alle Karten stehen in einer Spalte
+  holdView()
+  moveView({ z, x: r.width / 2 - cx * z, y: r.height / 2 - (top + h / 2) * z }, HOME_MS, easeInOut)
+  return true
+}
 function reveal(b, dur) {
   const g = geo.get(b.id), r = canvas.getBoundingClientRect()
   if (autoFit || r.width < 120) return
@@ -1169,6 +1186,11 @@ document.addEventListener('keydown', (e) => {
   const run = e.metaKey && (e.code === 'KeyB' ? (e.altKey ? toggleRight : toggleLeft) : e.code === 'KeyO' ? openFinder
     : e.key === '0' ? () => fit({ animate: true }) : e.key === '=' || e.key === '+' ? () => zoomCenter(1.2) : e.key === '-' ? () => zoomCenter(1 / 1.2) : null)
   if (run) { e.preventDefault(); return run() }
+  // Nur wenn man nicht tippt. Ein offenes Menü und laufendes Ziehen behalten die Leertaste
+  if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !editable(e.target) && $('#menu').hidden && !drag) {
+    if (e.repeat || goHome()) e.preventDefault()
+    return
+  }
   if (e.key !== 'Escape') return
   if (e.target.matches('input, textarea')) e.target.blur(); else { closeOverlays(); clearSelect() }
 })
@@ -1374,7 +1396,11 @@ $('#graph').addEventListener('mouseleave', () => document.querySelectorAll('.bmi
 // Safari startet beim Ziehen trotz user-select manchmal eine Markierung: Markieren außerhalb von Eingabefeldern ganz unterbinden
 const editable = (el) => el?.closest?.('input, textarea, [contenteditable="true"]')
 document.addEventListener('selectstart', (e) => { if (!editable(e.target)) e.preventDefault() })
-canvas.addEventListener('mousedown', (e) => { if (!editable(e.target)) e.preventDefault() })
+canvas.addEventListener('mousedown', (e) => {
+  if (editable(e.target)) return
+  e.preventDefault()
+  if (editable(document.activeElement)) document.activeElement.blur() // Klick in den Baum beendet das Tippen, danach gilt die Leertaste dem Baum
+})
 
 // ---------- Karten-Ports und Merge-Auswahl (Lucas, 18.12.2026) ----------
 // Hover über eine Karte zeigt rechts einen Kreis zum Abzweigen. Gemergt wird per Ziehen auf eine andere Karte (Lucas, 18.12.2026).
