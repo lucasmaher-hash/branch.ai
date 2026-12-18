@@ -170,8 +170,11 @@ function loadProject(name) {
 
 // ---------- Ansicht ----------
 const view = { x: 24, y: 40, z: 1 }
+let autoFit = true // true, bis man selbst verschiebt oder zoomt: dann passt sich der Baum nicht mehr von allein an
 let panes = [{ type: 'chat', id: 'texte' }]
 let focus = 0
+let lastChatId = 'texte'
+const drafts = {} // angefangene Nachrichten je Branch, überleben jedes Neuzeichnen
 const focusedBranch = () => (panes[focus]?.type === 'chat' ? byId(panes[focus].id) : null)
 
 // ---------- Baum ----------
@@ -257,8 +260,8 @@ function paneChat(b, i) {
       : `<div class="empty-pane"><h3>Worum geht es in ${esc(projects[activeProject]?.name || 'diesem Projekt')}?</h3><p>Das ist Main. Was hier feststeht, landet direkt im Projekt-Stand. Für Varianten zweigst du ab.</p></div>`)
   const composer = readOnly(b)
     ? `<div class="readonly-note">${b.state === 'merged' ? `Gemergt in ${esc(p.name)} · nur lesbar` : 'Verworfen · nur lesbar'}</div>`
-    : `<form class="composer" data-send="${i}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht"></textarea>
-        <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)">${icon('arrow-up')}</button></div></form>`
+    : `<form class="composer" data-send="${i}" data-id="${b.id}"><textarea rows="2" placeholder="Antworte in ${esc(b.name)} …" aria-label="Nachricht">${esc(drafts[b.id] || '')}</textarea>
+        <div class="composer-bar"><button class="send" type="submit" title="Senden (Enter)" ${drafts[b.id]?.trim() ? '' : 'disabled'}>${icon('arrow-up')}</button></div></form>`
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title">${esc(b.name)}</span></div>
@@ -284,18 +287,36 @@ function paneState(i) {
         <div class="state-row${e.fresh ? ' is-fresh' : ''}"><span>${e.text}</span><span class="diff-src">${esc(e.src)}</span></div>`).join('')}</section>`).join('')}
     </div>`
 }
+const autosize = (ta) => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px' }
 function renderPanes() {
-  $('#panes').innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}">${p.type === 'state' ? paneState(i) : paneChat(byId(p.id), i)}</section>`).join('')
-  $('#panes').querySelectorAll('.messages').forEach((m) => (m.scrollTop = m.scrollHeight))
+  const host = $('#panes')
+  // Fokus, Cursor und Scroll-Lage merken, damit Neuzeichnen beim Tippen oder Lesen nicht stört
+  const ae = document.activeElement
+  const focusId = ae?.matches?.('.composer textarea') ? ae.form.dataset.id : null
+  const caret = focusId ? ae.selectionStart : 0
+  const scroll = {}
+  host.querySelectorAll('.pane').forEach((el) => {
+    const m = el.querySelector('.messages'); if (!m) return
+    scroll[el.dataset.bid] = m.scrollHeight - m.scrollTop - m.clientHeight < 24 ? null : m.scrollTop
+  })
+  host.innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id || 'state'}">${p.type === 'state' ? paneState(i) : paneChat(byId(p.id), i)}</section>`).join('')
+  host.querySelectorAll('.pane').forEach((el) => { const m = el.querySelector('.messages'); if (m) m.scrollTop = scroll[el.dataset.bid] ?? m.scrollHeight })
+  host.querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))
+  if (focusId) { const ta = host.querySelector(`.composer[data-id="${focusId}"] textarea`); if (ta) { ta.focus(); ta.setSelectionRange(caret, caret) } }
   updateToolbar()
 }
 function updateToolbar() {
   $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
   const f = focusedBranch()
+  if (f) lastChatId = f.id
   const mergeBtn = $('#btn-merge')
+  const mergeOpen = !$('#merge').hidden
   mergeBtn.disabled = !f || !proposals[f.id] || readOnly(f)
   mergeBtn.querySelector('span').textContent = f && f.state !== 'main' ? `${f.name} mergen` : 'Mergen'
+  mergeBtn.classList.toggle('is-on', mergeOpen); mergeBtn.setAttribute('aria-expanded', mergeOpen)
   $('#btn-fork').disabled = !f || readOnly(f)
+  const stateOpen = panes.some((p) => p.type === 'state') && !$('#window').classList.contains('right-closed')
+  $('#open-state').classList.toggle('is-on', stateOpen); $('#open-state').setAttribute('aria-pressed', stateOpen)
 }
 const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
 const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - 6 - 360) / 360))
@@ -311,7 +332,8 @@ function openBranch(id, newPane = false) {
   const existing = panes.findIndex((p) => p.type === 'chat' && p.id === id)
   if (existing >= 0 && !newPane) focus = existing
   else if (newPane && panes.length < maxPanes()) { panes.push(target); focus = panes.length - 1; fitPaneWidth() }
-  else panes[focus] = target
+  else { if (newPane) toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen'); panes[focus] = target }
+  if (!$('#merge').hidden && draft?.b.id !== id) closeMerge()
   render()
 }
 function openState() {
@@ -325,19 +347,55 @@ function openState() {
 
 // ---------- Toast, Menü, Tooltip ----------
 let toastTimer
-function toast(text) {
-  const t = $('#toast'); t.textContent = text; t.hidden = false
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600)
+// action = [Beschriftung, Funktion], z. B. Rückgängig
+function toast(text, action) {
+  const t = $('#toast')
+  t.innerHTML = `<span>${esc(text)}</span>${action ? `<button class="toast-action">${esc(action[0])}</button>` : ''}`
+  t.hidden = false
+  t.onclick = action ? (e) => { if (e.target.closest('.toast-action')) { t.hidden = true; action[1]() } } : null
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), action ? 5000 : 2600)
 }
+// items: [Beschriftung, Funktion, gefährlich?] oder '-' für einen Trenner
+let menuAnchor = null
 function openMenu(anchor, items) {
   const m = $('#menu')
-  m.innerHTML = items.map(([label, fn, danger], k) => `<button class="menu-item${danger ? ' danger' : ''}" data-k="${k}">${label}</button>`).join('')
+  m.setAttribute('role', 'menu')
+  m.innerHTML = items.map((it, k) => it === '-' ? '<div class="menu-sep" role="separator"></div>'
+    : `<button class="menu-item${it[2] ? ' danger' : ''}" role="menuitem" data-k="${k}">${it[0]}</button>`).join('')
   m.hidden = false
+  closeMenuAnchor(); menuAnchor = anchor; anchor.classList.add('is-on'); anchor.setAttribute('aria-expanded', 'true')
   const r = anchor.getBoundingClientRect()
-  m.style.top = r.bottom + 4 + 'px'; m.style.left = Math.min(r.right - 200, innerWidth - 208) + 'px'
-  m.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { m.hidden = true; items[k][1]() } }
+  const below = r.bottom + 4 + m.offsetHeight <= innerHeight - 8
+  m.style.top = (below ? r.bottom + 4 : r.top - 4 - m.offsetHeight) + 'px'
+  m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px'
+  m.onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) { closeMenu(); items[k][1]() } }
+  m.querySelector('.menu-item')?.focus()
 }
-const closeOverlays = () => { $('#menu').hidden = true; $('#fork-pop').hidden = true }
+function closeMenuAnchor() { if (menuAnchor) { menuAnchor.classList.remove('is-on'); menuAnchor.setAttribute('aria-expanded', 'false') } }
+function closeMenu(refocus) {
+  $('#menu').hidden = true; closeMenuAnchor()
+  if (refocus && menuAnchor?.isConnected) menuAnchor.focus()
+  menuAnchor = null
+}
+$('#menu').addEventListener('keydown', (e) => {
+  const list = [...$('#menu').querySelectorAll('.menu-item')], i = list.indexOf(document.activeElement)
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus() }
+  else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true) }
+})
+const closeFork = () => { $('#fork-pop').hidden = true; $('#btn-fork').setAttribute('aria-expanded', 'false') }
+const closeOverlays = () => { closeMenu(); closeFork() }
+
+// Bestätigen im Stil der App statt confirm() des Browsers
+function confirmDialog({ title, text, ok }) {
+  return new Promise((resolve) => {
+    const d = $('#dialog'), back = document.activeElement
+    $('#dlg-title').textContent = title; $('#dlg-text').textContent = text; $('#dlg-ok').textContent = ok
+    d.hidden = false; $('#dlg-ok').focus()
+    const done = (v) => { d.hidden = true; d.onclick = d.onkeydown = null; back?.focus?.(); resolve(v) }
+    d.onclick = (e) => { if (e.target === d || e.target.closest('#dlg-cancel')) done(false); else if (e.target.closest('#dlg-ok')) done(true) }
+    d.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false) } }
+  })
+}
 
 // ---------- Canvas: verschieben, zoomen, Spuren ziehen ----------
 const canvas = $('#canvas'), world = $('#world')
@@ -346,7 +404,13 @@ function applyView() {
   canvas.style.backgroundSize = `${24 * view.z}px ${24 * view.z}px`
   canvas.style.backgroundPosition = `${view.x}px ${view.y}px`
 }
+let animTimer
+function animateView() {
+  world.classList.add('is-animating'); canvas.classList.add('is-animating')
+  clearTimeout(animTimer); animTimer = setTimeout(() => { world.classList.remove('is-animating'); canvas.classList.remove('is-animating') }, 320)
+}
 function zoomAt(cx, cy, factor) {
+  autoFit = false
   const r = canvas.getBoundingClientRect()
   const px = cx - r.left, py = cy - r.top
   const z = Math.min(2.5, Math.max(0.3, view.z * factor))
@@ -356,7 +420,9 @@ function zoomAt(cx, cy, factor) {
   applyView()
 }
 const zoomCenter = (f) => { const r = canvas.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f) }
-function fit() {
+function fit({ animate } = {}) {
+  autoFit = true
+  if (animate) animateView()
   const r = canvas.getBoundingClientRect()
   const w = Math.max(...branches.map((b) => t(tipRow(b)) + CARD_GAP + CARD_W)) + 24
   const h = Math.max(...branches.map((b) => b.pos)) + 100
@@ -367,12 +433,20 @@ function fit() {
   view.y = 56 + Math.max(0, (availH - h * view.z) / 2)
   applyView()
 }
+// Fläche ändert die Größe (Leisten, zweite Pane, Fenster): Baum passt sich an, statt hinter Panes zu verschwinden
+let lastCanvasW = 0
+new ResizeObserver(([e]) => {
+  const w = e.contentRect.width; if (!w) return
+  if (autoFit) fit()
+  else if (lastCanvasW) { view.x += (w - lastCanvasW) / 2; applyView() }
+  lastCanvasW = w
+}).observe(canvas)
 
 canvas.addEventListener('wheel', (e) => {
   if (e.target.closest('.merge-card, .popover')) return
   e.preventDefault()
   if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)))
-  else { view.x -= e.deltaX; view.y -= e.deltaY; applyView() }
+  else { autoFit = false; view.x -= e.deltaX; view.y -= e.deltaY; applyView() }
 }, { passive: false })
 
 // Safari meldet Pinch nicht als ctrl+Scrollen, sondern als Gesten-Events
@@ -391,7 +465,7 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return
-  if (drag.kind === 'pan') { view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
+  if (drag.kind === 'pan') { autoFit = false; view.x = drag.x0 + e.clientX - drag.sx; view.y = drag.y0 + e.clientY - drag.sy; applyView(); return }
   const dy = (e.clientY - drag.sy) / view.z
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true
   if (drag.moved) { drag.b.pos = Math.max(LANE / 2, Math.round((drag.p0 + dy) / 4) * 4); renderTree(); world.classList.add('is-dragging') }
@@ -418,7 +492,15 @@ let draft = null // aktueller Merge-Vorschlag mit Auswahl
 function openMerge() {
   const b = focusedBranch(); const p = proposals[b?.id]; if (!p) return
   draft = { b, items: p.items.map((it) => ({ ...it, on: true })), conflict: p.conflict && { ...p.conflict, pick: null } }
-  renderMerge(); $('#merge').hidden = false
+  closeOverlays(); renderMerge(); $('#merge').hidden = false
+  fit({ animate: true }) // Baum rückt über das Sheet, nichts bleibt verdeckt
+  updateToolbar()
+}
+function closeMerge() {
+  if ($('#merge').hidden) return
+  $('#merge').hidden = true
+  if (autoFit) fit({ animate: true })
+  updateToolbar()
 }
 function renderMerge() {
   const { b, items, conflict } = draft
@@ -457,7 +539,7 @@ $('#merge').addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.item != null) { draft.items[t.dataset.item].on = t.dataset.on === '1'; renderMerge() }
   else if (t.dataset.pick) { draft.conflict.pick = t.dataset.pick; renderMerge() }
-  else if (t.hasAttribute('data-merge-close')) $('#merge').hidden = true
+  else if (t.hasAttribute('data-merge-close')) closeMerge()
   else if (t.hasAttribute('data-merge-apply')) applyMerge()
 })
 function applyMerge() {
@@ -473,17 +555,25 @@ function applyMerge() {
   b.state = 'merged'; b.mergeRow = parent.to; b.pending = 0
   branches.filter((o) => o.parent === parent.id && !['merged', 'discarded'].includes(o.state)).forEach((o) => (o.pending = (o.pending || 0) + fresh.length))
   delete proposals[b.id]
-  $('#merge').hidden = true
   render()
+  closeMerge()
   toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} ${fresh.length === 1 ? 'Eintrag' : 'Einträge'} im Projekt-Stand`)
 }
-$('#btn-merge').onclick = openMerge
+$('#btn-merge').onclick = () => ($('#merge').hidden ? openMerge() : closeMerge())
 
 // ---------- Abzweigen ----------
 $('#btn-fork').onclick = () => {
   const f = focusedBranch(); if (!f) return
+  const pop = $('#fork-pop')
+  if (!pop.hidden) return closeFork()
   $('#fork-sub').textContent = `Zweigt ab von ${f.name} bei Runde ${f.to} und kennt alles bis dahin.`
-  $('#fork-pop').hidden = false; $('#fork-name').select()
+  pop.hidden = false; $('#btn-fork').setAttribute('aria-expanded', 'true')
+  // direkt unter dem Button, innerhalb der Fläche
+  const b = $('#btn-fork').getBoundingClientRect(), c = canvas.getBoundingClientRect()
+  pop.style.top = b.bottom - c.top + 6 + 'px'
+  pop.style.left = Math.max(8, Math.min(b.left - c.left, c.width - pop.offsetWidth - 8)) + 'px'
+  pop.style.right = 'auto'
+  $('#fork-name').select()
 }
 // Neue Zeile nah am Eltern-Branch: oberhalb von Main nach oben, sonst nach unten
 function freeSlotNear(p) {
@@ -498,13 +588,16 @@ function doFork() {
   const id = 'b' + branches.length + name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   branches.push({ id, name, parent: f.id, fork: f.to, from: f.to + 1, to: f.to, state: 'open', task: name, notes: ['Kennt alles aus ' + f.name + ' bis Runde ' + f.to], pos: freeSlotNear(f) })
   messages[id] = []
-  $('#fork-pop').hidden = true; $('#fork-name').value = 'Neuer Branch'
+  closeFork(); $('#fork-name').value = 'Neuer Branch'
   openBranch(id)
   toast(`Branch „${name}“ von ${f.name} abgezweigt`)
 }
 $('#fork-go').onclick = doFork
-$('#fork-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') doFork() })
-$('#fork-pop').addEventListener('click', (e) => { if (e.target.closest('[data-close-pop]')) $('#fork-pop').hidden = true })
+$('#fork-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') doFork()
+  if (e.key === 'Escape') { e.stopPropagation(); closeFork(); $('#btn-fork').focus() }
+})
+$('#fork-pop').addEventListener('click', (e) => { if (e.target.closest('[data-close-pop]')) closeFork() })
 
 // ---------- Panes: Klicks und Senden ----------
 $('#panes').addEventListener('pointerdown', (e) => {
@@ -513,23 +606,61 @@ $('#panes').addEventListener('pointerdown', (e) => {
   if (i !== focus && !e.target.closest('button')) { focus = i; renderTree(); renderSidebar(); updateToolbar() }
 })
 $('#panes').addEventListener('click', (e) => {
+  const comp = e.target.closest('.composer')
+  if (comp && !e.target.closest('button, textarea')) comp.querySelector('textarea').focus()
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.split != null) { const p = panes[+t.dataset.split]; if (panes.length < maxPanes()) { panes.splice(+t.dataset.split + 1, 0, { ...p }); focus = +t.dataset.split + 1; fitPaneWidth(); render() } else toast('Kein Platz für eine weitere Pane: Fenster breiter ziehen oder Leiste einklappen') }
   else if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.pull) { const b = byId(t.dataset.pull); toast(`${b.pending} Einträge aus ${byId(b.parent).name} übernommen`); b.pending = 0; render() }
   else if (t.dataset.menu != null) {
-    const b = byId(panes[+t.dataset.menu].id)
-    const items = [['In neuer Pane öffnen', () => openBranch(b.id, true)], ['Projekt-Stand öffnen', openState],
-      ['Umbenennen …', () => { const n = prompt('Neuer Name', b.name); if (n) { b.name = n.trim(); render() } }],
-      ['Demo zurücksetzen', () => { if (confirm('Alle Änderungen verwerfen und die Beispielprojekte neu laden?')) resetDemo() }, true]]
-    if (!readOnly(b) && b.state !== 'main') items.push(['Verwerfen', () => { b.state = 'discarded'; b.pending = 0; render(); toast(`${b.name} verworfen`) }, true])
+    if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
+    const i = +t.dataset.menu, b = byId(panes[i].id)
+    const items = [['In neuer Pane öffnen', () => openBranch(b.id, true)], ['Projekt-Stand öffnen', openState], ['Umbenennen', () => startRename(i)]]
+    if (!readOnly(b) && b.state !== 'main') items.push('-', ['Verwerfen', () => discard(b), true])
+    items.push('-', ['Demo zurücksetzen …', () => confirmDialog({ title: 'Demo zurücksetzen?', text: 'Alle Änderungen gehen verloren, die drei Beispielprojekte werden neu geladen.', ok: 'Zurücksetzen' }).then((ok) => ok && resetDemo()), true])
     openMenu(t, items)
   }
+})
+function discard(b) {
+  const prev = { state: b.state, pending: b.pending }
+  if (!$('#merge').hidden && draft?.b === b) closeMerge()
+  b.state = 'discarded'; b.pending = 0; render()
+  toast(`${b.name} verworfen`, ['Rückgängig', () => { Object.assign(b, prev); render() }])
+}
+// Umbenennen direkt im Pane-Kopf: Enter übernimmt, Esc bricht ab
+function startRename(i) {
+  const b = byId(panes[i]?.id); const span = $(`[data-pane="${i}"] .pane-head .title`); if (!b || !span) return
+  const input = Object.assign(document.createElement('input'), { className: 'title-input', value: b.name })
+  input.setAttribute('aria-label', 'Name des Branches')
+  span.replaceWith(input); input.select()
+  let done = false
+  const finish = (ok) => {
+    if (done) return; done = true
+    const n = input.value.trim()
+    if (ok && n && n !== b.name) { b.name = n; render() } else renderPanes()
+  }
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') { e.stopPropagation(); finish(false) } })
+  input.addEventListener('blur', () => finish(true))
+}
+$('#panes').addEventListener('dblclick', (e) => {
+  const title = e.target.closest('.pane-head .title'); if (!title) return
+  const i = +title.closest('[data-pane]').dataset.pane
+  if (panes[i].type === 'chat') startRename(i)
+})
+// Pane-Breite ändert sich (Leisten, Griff, Projektwechsel): Composer-Höhe neu messen
+new ResizeObserver(() => $('#panes').querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))).observe($('#panes'))
+$('#panes').addEventListener('input', (e) => {
+  const ta = e.target; if (!ta.matches('.composer textarea')) return
+  drafts[ta.form.dataset.id] = ta.value
+  ta.form.querySelector('.send').disabled = !ta.value.trim()
+  autosize(ta)
 })
 $('#panes').addEventListener('submit', (e) => {
   e.preventDefault()
   const form = e.target; const ta = form.querySelector('textarea'); const text = ta.value.trim(); if (!text) return
   const b = byId(panes[+form.dataset.send].id)
+  drafts[b.id] = ''
+  const list = form.closest('.pane').querySelector('.messages'); list.scrollTop = list.scrollHeight // eigene Nachricht immer sichtbar
   messages[b.id].push(U(text), { r: 'claude', t: '<p>…</p>', typing: true })
   b.notes = ['Zuletzt: ' + (text.length > 34 ? text.slice(0, 33) + '…' : text), ...(b.notes || [])].slice(0, 2)
   b.to += 1
@@ -602,17 +733,33 @@ function startProject(name) {
 $('#start-chat').onclick = () => startProject(projects[activeProject].name)
 
 // ---------- Projektleiste, Titelleiste, Tastatur ----------
-$('#open-state').addEventListener('click', openState)
+// state.md schaltet um: offen → schließen (letzter Chat kommt zurück), zu → öffnen
+$('#open-state').addEventListener('click', () => {
+  const i = panes.findIndex((p) => p.type === 'state')
+  if (i < 0 || $('#window').classList.contains('right-closed')) return openState()
+  if (panes.length > 1) { panes.splice(i, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth() }
+  else { panes[0] = { type: 'chat', id: byId(lastChatId) ? lastChatId : 'main' }; focus = 0 }
+  render()
+})
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
-  if (!e.target.closest('#menu, [data-menu]')) $('#menu').hidden = true
-  if (!e.target.closest('#fork-pop, #btn-fork')) $('#fork-pop').hidden = true
+  if (!e.target.closest('#menu, [data-menu]')) closeMenu()
+  if (!e.target.closest('#fork-pop, #btn-fork')) closeFork()
 })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
-const toggleRight = () => { $('#window').classList.toggle('right-closed') }
+const toggleRight = () => { $('#window').classList.toggle('right-closed'); updateToolbar() }
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-toggle]'); if (t) (t.dataset.toggle === 'left' ? toggleLeft : toggleRight)() })
-$('#toggle-mode').onclick = () => { const r = document.documentElement; r.dataset.mode = r.dataset.mode === 'dark' ? 'light' : 'dark' }
+// Hell / Dunkel: Icon zeigt, wohin der Klick schaltet; Wahl bleibt gespeichert
+function setMode(mode) {
+  document.documentElement.dataset.mode = mode
+  const btn = $('#toggle-mode'), dark = mode === 'dark'
+  btn.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon')
+  btn.removeAttribute('title'); btn.dataset.title = dark ? 'Helles Erscheinungsbild' : 'Dunkles Erscheinungsbild'; btn.setAttribute('aria-label', btn.dataset.title)
+  try { localStorage.setItem('branch-ai-mode', mode) } catch {}
+}
+$('#toggle-mode').onclick = () => { setMode(document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark'); hideTip() }
 document.addEventListener('keydown', (e) => {
+  if (!$('#dialog').hidden) return
   if (!$('#finder').hidden) return finderKey(e)
   if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return }
   if (e.metaKey && e.code === 'KeyB') { e.preventDefault(); e.altKey ? toggleRight() : toggleLeft() }
@@ -620,34 +767,69 @@ document.addEventListener('keydown', (e) => {
   else if (e.metaKey && e.key === '0') { e.preventDefault(); fit() }
   else if (e.metaKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomCenter(1.2) }
   else if (e.metaKey && e.key === '-') { e.preventDefault(); zoomCenter(1 / 1.2) }
-  else if (e.key === 'Escape') { closeOverlays(); $('#merge').hidden = true }
+  else if (e.key === 'Escape') { closeOverlays(); closeMerge() }
 })
 
-// Pane-Breite ziehen
+// Pane-Breite ziehen; Doppelklick setzt die Breite zurück
 $('#grip').addEventListener('pointerdown', (e) => {
+  e.preventDefault()
   const sx = e.clientX, w0 = $('#panes').getBoundingClientRect().width
+  document.body.classList.add('is-resizing')
   const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - 400 - leftW(), Math.max(360 * panes.length, w0 + sx - m.clientX)) + 'px')
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+  const up = () => { document.body.classList.remove('is-resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
   addEventListener('pointermove', move); addEventListener('pointerup', up)
 })
+$('#grip').addEventListener('dblclick', fitPaneWidth)
 addEventListener('resize', fitPaneWidth)
+
+// ---------- Tooltips: eigene statt Browser-Titel, 400 ms Verzögerung, Tastenkürzel abgesetzt ----------
+const uiTip = Object.assign(document.createElement('div'), { className: 'ui-tip', hidden: true })
+uiTip.setAttribute('role', 'tooltip'); document.body.append(uiTip)
+let tipTimer, tipEl = null
+function hideTip() { clearTimeout(tipTimer); tipEl = null; uiTip.hidden = true }
+function showTip(el) {
+  if (!el.isConnected || !el.dataset.title) return
+  const [, label, key] = el.dataset.title.match(/^(.*?)(?:\s*\(([^()]*(?:⌘|⌥|Enter|Esc)[^()]*)\))?$/)
+  uiTip.innerHTML = esc(label) + (key ? `<span class="kbd">${esc(key)}</span>` : '')
+  uiTip.hidden = false; uiTip.style.left = uiTip.style.top = '0px' // erst links oben messen, sonst bricht er am Rand um
+  const r = el.getBoundingClientRect(), w = uiTip.offsetWidth, h = uiTip.offsetHeight
+  const top = r.bottom + 6 + h > innerHeight - 4 ? r.top - h - 6 : r.bottom + 6
+  uiTip.style.left = Math.max(4, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 4)) + 'px'
+  uiTip.style.top = top + 'px'
+}
+document.addEventListener('pointerover', (e) => {
+  const el = e.target.closest?.('[title], [data-title]')
+  if (el === tipEl) return
+  hideTip()
+  if (!el || e.pointerType === 'touch' || e.buttons || drag) return
+  if (el.hasAttribute('title')) {
+    el.dataset.title = el.title; el.removeAttribute('title')
+    if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', el.dataset.title)
+  }
+  tipEl = el; tipTimer = setTimeout(() => showTip(el), 400)
+})
+document.addEventListener('pointerout', (e) => { if (!e.relatedTarget) hideTip() })
+addEventListener('pointerdown', hideTip, true)
+addEventListener('keydown', hideTip, true)
+addEventListener('wheel', hideTip, { capture: true, passive: true })
 
 // ---------- Projekte als Tabs ----------
 const projects = Object.keys(DATA).map((name) => ({ name, full: true }))
 let activeProject = 0
 function renderTabs() {
   $('#tabs').innerHTML = projects.map((p, k) => `
-    <div class="tab${k === activeProject ? ' is-active' : ''}" role="tab" data-tab="${k}" title="${esc(p.name)}"><span class="tab-name">${esc(p.name)}</span>
+    <div class="tab${k === activeProject ? ' is-active' : ''}" role="tab" aria-selected="${k === activeProject}" data-tab="${k}" title="${esc(p.name)}"><span class="tab-name">${esc(p.name)}</span>
       <button class="tab-close" data-tab-close="${k}" title="Projekt schließen">${icon('x')}</button></div>`).join('')
   const p = projects[activeProject]
   $('#window').classList.toggle('is-empty', !p.full)
+  document.body.classList.toggle('is-empty-project', !p.full)
   $('#empty-project').hidden = !!p.full
   $('#empty-name').textContent = p.name
   document.title = `${p.name} · Branch AI`
 }
 function activateProject(k) {
   save()
-  const changed = k !== activeProject; activeProject = k; closeOverlays(); $('#merge').hidden = true
+  const changed = k !== activeProject; activeProject = k; closeOverlays(); $('#merge').hidden = true; updateToolbar()
   if (changed && projects[k].full) loadProject(projects[k].name); else renderTabs()
 }
 $('#tabs').addEventListener('click', (e) => {
@@ -715,6 +897,13 @@ function finderNew() {
 function finderKey(e) {
   if (e.key === 'Escape') closeFinder()
   else if (e.key === 'Enter' && !e.target.matches('input')) finderOpen()
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const names = (fs[fPath] || []).map(([n]) => n); if (!names.length) return
+    const i = names.indexOf(fSel), d = e.key === 'ArrowDown' ? 1 : -1
+    fSel = names[i < 0 ? (d > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, i + d))]
+    renderFinder(); $('#finder-list .is-selected')?.scrollIntoView({ block: 'nearest' })
+  }
 }
 $('#open-project').onclick = openFinder
 $('#finder-cancel').onclick = closeFinder
@@ -732,7 +921,8 @@ $('#finder').addEventListener('dblclick', (e) => {
 })
 
 // ---------- Start ----------
-if (location.hash.includes('dark')) document.documentElement.dataset.mode = 'dark'
+let storedMode = null; try { storedMode = localStorage.getItem('branch-ai-mode') } catch {}
+setMode(location.hash.includes('dark') ? 'dark' : storedMode || 'light')
 restore()
 if (projects[activeProject]?.full && DATA[projects[activeProject].name]) loadProject(projects[activeProject].name)
 fitPaneWidth(); render(); renderTabs(); applyView()

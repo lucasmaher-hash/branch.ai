@@ -9,13 +9,13 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261205171305">
-<link rel="stylesheet" href="base.css?v=20261205171305">
-<link rel="stylesheet" href="shell.css?v=20261205171305">
-<link rel="stylesheet" href="tree.css?v=20261205171305">
-<link rel="stylesheet" href="chat.css?v=20261205171305">
-<link rel="stylesheet" href="merge.css?v=20261205171305">
-<link rel="stylesheet" href="interact.css?v=20261205171305">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218130000">
+<link rel="stylesheet" href="base.css?v=20261218130000">
+<link rel="stylesheet" href="shell.css?v=20261218130000">
+<link rel="stylesheet" href="tree.css?v=20261218130000">
+<link rel="stylesheet" href="chat.css?v=20261218130000">
+<link rel="stylesheet" href="merge.css?v=20261218130000">
+<link rel="stylesheet" href="interact.css?v=20261218130000">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -45,7 +45,8 @@
     <symbol id="i-zoom-out" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3M5 7h4"/></symbol>
     <symbol id="i-fit" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
     <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
-    <symbol id="i-paperclip" viewBox="0 0 16 16"><path d="m13 7.5-5.25 5.25a3 3 0 0 1-4.25-4.25L9 3a2 2 0 0 1 2.83 2.83L6.5 11.1a1 1 0 0 1-1.4-1.4L10 4.75"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.25 9.75A5.5 5.5 0 0 1 6.25 2.75a5.5 5.5 0 1 0 7 7z"/></symbol>
+    <symbol id="i-paperclip"viewBox="0 0 16 16"><path d="m13 7.5-5.25 5.25a3 3 0 0 1-4.25-4.25L9 3a2 2 0 0 1 2.83 2.83L6.5 11.1a1 1 0 0 1-1.4-1.4L10 4.75"/></symbol>
   </defs>
 </svg>
 
@@ -53,8 +54,8 @@
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <button class="icon-btn" id="open-project" title="Projekt öffnen oder anlegen (⌘O)"><svg class="icon"><use href="#i-plus"/></svg></button>
   <div class="topbar-actions">
-    <button class="btn btn-ghost" id="open-state" title="Projekt-Stand öffnen"><svg class="icon"><use href="#i-doc"/></svg>state.md</button>
-    <button class="icon-btn" id="toggle-mode" title="Hell / Dunkel"><svg class="icon"><use href="#i-sun"/></svg></button>
+    <button class="btn btn-ghost" id="open-state" title="Projekt-Stand ein- und ausblenden" aria-pressed="false"><svg class="icon"><use href="#i-doc"/></svg>state.md</button>
+    <button class="icon-btn" id="toggle-mode" title="Dunkles Erscheinungsbild"><svg class="icon"><use href="#i-moon"/></svg></button>
   </div>
 </header>
 
@@ -69,8 +70,8 @@
       <div class="canvas-toolbar">
         <button class="icon-btn float-toggle left" data-toggle="left" title="Linke Leiste einblenden (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button>
         <div class="tool-actions">
-          <button class="btn btn-secondary" id="btn-fork"><svg class="icon"><use href="#i-branch"/></svg>Abzweigen</button>
-          <button class="btn btn-primary" id="btn-merge"><svg class="icon"><use href="#i-merge"/></svg><span>Mergen</span></button>
+          <button class="btn btn-secondary" id="btn-fork" title="Neuen Branch vom offenen Chat abzweigen" aria-haspopup="dialog" aria-expanded="false"><svg class="icon"><use href="#i-branch"/></svg>Abzweigen</button>
+          <button class="btn btn-primary" id="btn-merge" title="Merge-Vorschlag prüfen" aria-expanded="false"><svg class="icon"><use href="#i-merge"/></svg><span>Mergen</span></button>
         </div>
         <button class="icon-btn float-toggle right" data-toggle="right" title="Rechte Leiste einblenden (⌥⌘B)"><svg class="icon"><use href="#i-sidebar-right"/></svg></button>
       </div>
@@ -133,6 +134,16 @@
     </div>
   </div>
 </div>
-<script src="app.js?v=20261205171305"></script>
+<div class="scrim" id="dialog" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-text">
+    <strong id="dlg-title"></strong>
+    <p id="dlg-text"></p>
+    <div class="pop-actions">
+      <button class="btn btn-secondary" id="dlg-cancel">Abbrechen</button>
+      <button class="btn btn-danger" id="dlg-ok"></button>
+    </div>
+  </div>
+</div>
+<script src="app.js?v=20261218130000"></script>
 </body>
 </html>

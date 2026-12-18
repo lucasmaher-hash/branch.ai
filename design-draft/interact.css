@@ -205,3 +205,99 @@
   color: var(--branch-merged); background: color-mix(in srgb, var(--branch-merged) 10%, var(--bg-canvas));
 }
 .world .lane-head.bmini.discarded { color: var(--branch-discarded); background: color-mix(in srgb, var(--branch-discarded) 10%, var(--bg-canvas)); opacity: .7; }
+
+/* ---------- UI-Feinschliff (18.12.2026) ---------- */
+
+/* Werkzeugleiste immer rechts, springt beim Ein- und Ausklappen der Leisten nicht mehr */
+.canvas-toolbar { justify-content: flex-end; }
+.btn-primary.is-on { background: var(--fill-primary-hover); }
+.icon-btn.is-on, .btn-ghost.is-on { background: var(--bg-active); color: var(--text-primary); }
+
+/* Baum gleitet weich, wenn er sich an Merge-Sheet oder Fenster anpasst */
+.world.is-animating { transition: transform var(--dur-sheet) var(--ease-snap); }
+.canvas.is-animating { transition: background-position var(--dur-sheet) var(--ease-snap), background-size var(--dur-sheet) var(--ease-snap); }
+@media (prefers-reduced-motion: reduce) { .world.is-animating, .canvas.is-animating { transition-duration: var(--dur-snap); } }
+
+/* Abzweigen-Popover sitzt unter seinem Button (Position per JS) */
+.popover { animation: pop-in var(--dur-base) var(--ease-out); transform-origin: top left; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+
+/* Tastaturfokus auf allen Buttons sichtbar */
+button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Tooltip: dunkle Fläche, 12 px, 400 ms Verzögerung */
+.ui-tip {
+  position: fixed; z-index: var(--z-tooltip);
+  display: flex; align-items: center; gap: var(--gap-sm);
+  max-width: 280px; padding: 4px var(--pad-md);
+  border-radius: var(--radius);
+  background: var(--ink-000); color: var(--cream-100);
+  font-size: var(--size-footnote); line-height: var(--lh-footnote);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  animation: fade-in var(--dur-snap) var(--ease-out);
+}
+.ui-tip .kbd { color: inherit; opacity: .6; }
+
+/* Menü: Trenner, Tastatur, gedrückter Auslöser */
+.menu { width: auto; min-width: 200px; animation: pop-in var(--dur-snap) var(--ease-out); }
+.menu-item { display: flex; align-items: center; color: var(--text-primary); white-space: nowrap; }
+.menu-item:focus-visible { outline: none; box-shadow: none; background: var(--bg-hover); }
+.menu-sep { height: 1px; margin: 4px var(--pad-sm); background: var(--border); }
+
+/* Umbenennen direkt im Pane-Kopf */
+.title-input {
+  height: var(--h-control); width: 100%; min-width: 0; padding: 0 var(--pad-sm); margin-left: calc(-1 * var(--pad-sm));
+  border: 0; border-radius: var(--radius); outline: none;
+  background: var(--bg-surface); color: var(--text-primary);
+  font: var(--weight-semibold) var(--size-heading)/var(--lh-heading) var(--font-ui);
+  box-shadow: var(--focus-ring);
+}
+.pane-head .titlebar-title { flex: 1; }
+
+/* Bestätigen-Dialog statt Browser-Dialog */
+.dialog {
+  width: 360px;
+  display: flex; flex-direction: column; gap: var(--gap-sm);
+  padding: var(--pad-xl);
+  border-radius: 12px;
+  background: var(--bg-popover);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-lg);
+  animation: sheet-in var(--dur-base) var(--ease-out);
+}
+.dialog strong { font-size: var(--size-heading); line-height: var(--lh-heading); font-weight: var(--weight-semibold); }
+.dialog p { color: var(--text-secondary); font-size: var(--size-body); line-height: var(--lh-body); }
+.dialog .pop-actions { margin-top: var(--gap-sm); }
+.btn-danger { background: var(--fill-danger); color: #fff; }
+.btn-danger:hover { background: color-mix(in srgb, var(--fill-danger) 88%, var(--ink-000)); }
+
+/* Toast mit Aktion (Rückgängig) */
+.toast { display: flex; align-items: center; gap: var(--gap-md); }
+.toast:has(.toast-action) { padding-right: 4px; }
+.toast-action {
+  height: 22px; padding: 0 var(--pad-md);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--cream-100) 16%, transparent);
+  font-weight: var(--weight-semibold);
+}
+.toast-action:hover { background: color-mix(in srgb, var(--cream-100) 26%, transparent); }
+
+/* Composer: wächst mit, Senden erst mit Text */
+.composer { cursor: text; }
+.composer textarea { max-height: 220px; overflow-y: auto; }
+.send[disabled] { opacity: var(--opacity-disabled); cursor: default; }
+.send[disabled]:hover { background: var(--fill-brand); }
+
+/* Breite ziehen: ohne Verzögerung, Zeiger überall, keine Textauswahl */
+.is-resizing, .is-resizing * { cursor: col-resize !important; user-select: none; }
+.is-resizing .window { transition: none; }
+.is-resizing .grip::before { width: 2px; background: var(--fill-accent); }
+
+/* Leeres Projekt: ganze Breite, Serif-Stimme, kein state.md */
+.window.is-empty { grid-template-columns: var(--left-w) minmax(0, 1fr) 0 0; }
+.window.is-empty .grip, .window.is-empty .panes, .window.is-empty .float-toggle.right { display: none; }
+.is-empty-project #open-state { visibility: hidden; }
+.empty-project strong { font: var(--weight-regular) var(--size-voice-title)/var(--lh-voice-title) var(--font-voice); }
+
+/* Schmale Scrollbalken wie in der Desktop-App */
+.messages, .state-list, .mc-body, .finder-list { scrollbar-width: thin; scrollbar-color: var(--alpha-3) transparent; }
