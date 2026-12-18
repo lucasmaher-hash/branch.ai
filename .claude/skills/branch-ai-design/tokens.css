@@ -41,7 +41,7 @@
   /* ---------- Semantik: Flächen ---------- */
   --bg-page: var(--cream-100);
   --bg-sidebar: var(--cream-200);
-  --bg-canvas: var(--cream-100);   /* Baum-Fläche */
+  --bg-canvas: var(--cream-300);   /* Baum-Fläche, dunkler als der Chat (Lucas, 18.12.2026) */
   --bg-surface: var(--cream-0);    /* Karten, Panels, Composer */
   --bg-popover: var(--cream-0);
   --bg-hover: var(--cream-300);
@@ -212,7 +212,7 @@
 
     --bg-page: var(--cream-100);
     --bg-sidebar: var(--cream-200);
-    --bg-canvas: var(--cream-200);
+    --bg-canvas: color-mix(in srgb, var(--cream-200) 80%, #000);
     --bg-surface: var(--cream-0);
     --bg-popover: var(--cream-0);
     --bg-user-msg: #141413;

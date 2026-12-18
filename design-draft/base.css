@@ -9,7 +9,7 @@
   --yellow-450: #b17506; --yellow-600: #e0a73a;
   --git-added: #32d74b; --git-removed: #ff2c56; --git-modified: #ffd014; --git-merged: #b796ff;
   --git-conflicting: #fa832e; --git-draft: #a6a6a6; --git-closed: #ff6159;
-  --bg-canvas: var(--cream-200); --bg-user-msg: #141413;
+  --bg-canvas: color-mix(in srgb, var(--cream-200) 80%, #000); --bg-user-msg: #141413;
   --fill-primary-hover: #e1e0d9; --fill-secondary-hover: rgb(var(--line-base) / .14);
   --text-on-fill: #141413; --shadow-color: #0000003d;
 }
