@@ -564,7 +564,7 @@ function fit({ animate, dur = 320 } = {}) {
 // Hat man die Ansicht selbst gewählt, rückt sie nur so weit, bis die Karte samt Kreis rechts daneben zu sehen ist
 // Leertaste: von überall zurück zu den offenen Chats, wie der Standort-Knopf in einer Karten-App (Lucas, 18.12.2026).
 // Die Karten stehen mittig übereinander und sind alle ganz zu sehen, höchstens 1,4-fach vergrößert
-const HOME_Z = 1.4, HOME_MS = 1000
+const HOME_Z = 1.4, HOME_MS = 700
 function goHome() {
   const r = canvas.getBoundingClientRect(), open = branches.filter(hasCard)
   if (r.width < 120 || r.height < 160 || !open.length) return false // Fläche verdeckt, z. B. Chat im Vollbild
