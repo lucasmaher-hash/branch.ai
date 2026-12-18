@@ -428,12 +428,6 @@ function updateToolbar() {
   $('#panes').querySelectorAll('.pane').forEach((el, i) => el.classList.toggle('is-focus', i === focus))
   const f = focusedBranch()
   if (f) lastChatId = f.id
-  const mergeBtn = $('#btn-merge')
-  const mergeOpen = !$('#merge').hidden
-  mergeBtn.disabled = !f || !proposals[f.id] || readOnly(f)
-  mergeBtn.querySelector('span').textContent = f && f.state !== 'main' ? `${f.name} mergen` : 'Mergen'
-  mergeBtn.classList.toggle('is-on', mergeOpen); mergeBtn.setAttribute('aria-expanded', mergeOpen)
-  $('#btn-fork').disabled = !f || readOnly(f)
   const stateOpen = panes.some((p) => p.type === 'state') && !$('#window').classList.contains('right-closed')
   $('#open-state').classList.toggle('is-on', stateOpen); $('#open-state').setAttribute('aria-pressed', stateOpen)
 }
@@ -501,7 +495,7 @@ $('#menu').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus() }
   else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true) }
 })
-const closeFork = () => { $('#fork-pop').hidden = true; $('#btn-fork').setAttribute('aria-expanded', 'false') }
+const closeFork = () => { $('#fork-pop').hidden = true }
 const closeOverlays = () => { closeMenu(); closeFork() }
 
 // Bestätigen im Stil der App statt confirm() des Browsers
@@ -734,16 +728,13 @@ function applyMerge() {
   closeMerge()
   toast(`${b.name} in ${parent.name} gemergt · ${fresh.length} ${fresh.length === 1 ? 'Eintrag' : 'Einträge'} im Projekt-Stand`)
 }
-$('#btn-merge').onclick = () => ($('#merge').hidden ? openMerge() : closeMerge())
 
 // ---------- Abzweigen ----------
-$('#btn-fork').onclick = () => openFork($('#btn-fork'))
 function openFork(anchor) {
   const f = focusedBranch(); if (!f) return
   const pop = $('#fork-pop')
-  if (!pop.hidden && anchor === $('#btn-fork')) return closeFork()
   $('#fork-sub').textContent = `Zweigt ab von ${f.name} bei Runde ${f.to} und kennt alles bis dahin.`
-  pop.hidden = false; $('#btn-fork').setAttribute('aria-expanded', 'true')
+  pop.hidden = false
   // direkt unter dem Button, innerhalb der Fläche
   const b = anchor.getBoundingClientRect(), c = canvas.getBoundingClientRect()
   pop.style.top = Math.min(b.bottom - c.top + 6, c.height - pop.offsetHeight - 8) + 'px'
@@ -770,7 +761,7 @@ function doFork() {
 $('#fork-go').onclick = doFork
 $('#fork-name').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') doFork()
-  if (e.key === 'Escape') { e.stopPropagation(); closeFork(); $('#btn-fork').focus() }
+  if (e.key === 'Escape') { e.stopPropagation(); closeFork() }
 })
 $('#fork-pop').addEventListener('click', (e) => { if (e.target.closest('[data-close-pop]')) closeFork() })
 
@@ -929,7 +920,7 @@ $('#open-state').addEventListener('click', () => {
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
   if (!e.target.closest('#menu, [data-menu], [data-switch]')) closeMenu()
-  if (!e.target.closest('#fork-pop, #btn-fork, [data-foot-fork]')) closeFork()
+  if (!e.target.closest('#fork-pop, [data-foot-fork], [data-port-fork]')) closeFork()
 })
 const toggleLeft = () => { $('#window').classList.toggle('left-closed'); fitPaneWidth() }
 const toggleRight = () => { $('#window').classList.toggle('right-closed'); updateToolbar() }

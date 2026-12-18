@@ -10,7 +10,6 @@
   border-radius: var(--radius-panel); background: var(--bg-surface); box-shadow: var(--shadow-panel);
 }
 .zoom-value { min-width: 44px; text-align: center; font-size: var(--size-footnote); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.tool-actions { display: flex; gap: var(--gap-sm); }
 
 .tree { position: relative; width: 560px; margin: var(--gap-xs) 0 0 var(--gap-lg); }
 
