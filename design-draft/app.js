@@ -205,7 +205,10 @@ const curve = (x1, y1, x2, y2) => { const k = Math.max(24, (x2 - x1) * 0.8); ret
 // x einer Runde in einem Branch. off schiebt Branches nach rechts, die an der Spitze (Karte) ihres Eltern-Branches abzweigen
 const tx = (b, r) => t(r) + (b?.off || 0)
 const forksFromTip = (b, p) => hasCard(p) && b.fork >= tipRow(p)
-const tipX = (p) => tx(p, tipRow(p)) + CARD_GAP + CARD_W // rechter Rand (Port) der Karte
+// Karten offener Branches stehen in einer gemeinsamen Spalte (Lucas, 18.12.2026). Wer von einer Karte abzweigt, bekommt die nächste Spalte.
+let cols = [0]
+const cardX = (b) => cols[b.gen || 0]
+const tipX = (p) => (hasCard(p) ? cardX(p) : tx(p, tipRow(p)) + CARD_GAP) + CARD_W // rechter Rand (Port) der Karte
 function span(b) { // belegter Bereich in px auf der Etage
   const p = byId(b.parent)
   const start = forksFromTip(b, p) ? tipX(p) : tx(p, b.fork)
@@ -220,10 +223,18 @@ function layoutLevels() {
   const taken = new Map() // Ebene → belegte Zeiträume
   main.level = 0; main.off = 0
   const ordered = branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork)
-  ordered.forEach((b) => { // Verschiebung: Abzweig von der Spitze startet rechts vom Port der Eltern-Karte
-    const p = byId(b.parent)
-    b.off = forksFromTip(b, p) ? Math.max(p.off || 0, tipX(p) + 48 - t(b.from)) : p.off || 0
-  })
+  // Spalten je Generation: Abzweig von einer Karte startet rechts vom Port der Eltern-Karte
+  main.gen = 0
+  ordered.forEach((b) => { const p = byId(b.parent); b.gen = p.gen + (forksFromTip(b, p) ? 1 : 0) })
+  cols = []
+  for (let g = 0; g <= Math.max(0, ...ordered.map((b) => b.gen)); g++) {
+    ;[main, ...ordered].filter((b) => b.gen === g).forEach((b) => {
+      const p = byId(b.parent)
+      b.off = !p ? 0 : forksFromTip(b, p) ? Math.max(p.off || 0, tipX(p) + 48 - t(b.from)) : p.off || 0
+    })
+    const tips = [main, ...ordered].filter((b) => b.gen === g && hasCard(b)).map((b) => tx(b, tipRow(b)) + CARD_GAP)
+    cols[g] = Math.max(0, ...tips)
+  }
   ordered.filter((b) => b !== dragged)
     .forEach((b) => {
       const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
@@ -271,14 +282,14 @@ function renderTree({ layout = true } = {}) {
       else if (isHead && !hasCard(b)) g += `<circle class="head" cx="${X}" cy="${Y}" r="6"/>${focusedBranch() === b ? `<circle class="halo" cx="${X}" cy="${Y}" r="10"/>` : ''}`
       else g += `<circle class="node" data-tip="${esc(b.name)} · Runde ${r}|${r - b.from + 1}. Runde in diesem Branch" cx="${X}" cy="${Y}" r="4"/>`
     }
-    if (hasCard(b)) g += `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${x(tipRow(b)) + CARD_GAP}" y2="${Y}"/>`
+    if (hasCard(b)) g += `<line class="spine" x1="${x(tipRow(b))}" y1="${Y}" x2="${cardX(b)}" y2="${Y}"/>`
     if (rounds < 1 && !hasCard(b)) g += `<circle class="node pending" cx="${x(b.from)}" cy="${Y}" r="6"/>`
     return `<g class="lane ${laneColorClass(b)}" data-id="${b.id}">${g}</g>`
   }).join('')
   svg.innerHTML = `<g class="guides">${guides}</g>${lanes}`
 
   $('#lane-heads').innerHTML = branches.map((b) => hasCard(b) ? `
-    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${tx(b, tipRow(b)) + CARD_GAP}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
+    <div class="lane-head bcard ${laneColorClass(b)} ${focusedBranch() === b ? 'is-active' : ''}" data-id="${b.id}" style="left:${cardX(b)}px; top:${b.pos - 18}px" title="${esc(b.name)} · Klick: öffnen · Ziehen: verschieben">
       <div class="bcard-task">${esc(b.task || 'Noch keine Nachricht')}</div>
       ${b.notes?.length ? `<ul>${b.notes.slice(0, 2).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     </div>` : `
