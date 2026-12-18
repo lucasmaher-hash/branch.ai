@@ -1,10 +1,45 @@
 /* Merge-Dialog: kleine Box über der App, Grundform .dialog aus interact.css (Lucas, 18.12.2026) */
-.merge-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); }
-.merge-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#merge { background: #00000080; } /* dunkler als die übrigen Dialoge (Lucas, 18.12.2026) */
+.merge-dialog { gap: var(--gap-lg); outline: none; }
+.merge-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap-md); }
+.merge-dialog .merge-head strong { min-width: 0; line-height: var(--h-control); } /* auf Höhe des X, lange Namen brechen um */
 .merge-head .icon-btn { flex: none; margin-right: calc(-1 * var(--pad-sm)); }
-.merge-dialog .segmented { align-self: stretch; }
-.merge-dialog .segmented button { flex: 1; height: var(--h-control); }
-.merge-dialog .segmented button[aria-checked="true"] { background: var(--alpha-2); } /* sonst dieselbe Fläche wie der Dialog */
+.merge-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-sm); }
+.merge-levels .btn { height: 36px; justify-content: center; }
+
+/* „Alle mergen“ oben rechts auf der Baumfläche (Lucas, 18.12.2026) */
+.merge-all { height: 28px; background: var(--bg-surface); box-shadow: var(--shadow-panel); }
+.merge-all:hover { background: var(--bg-hover); }
+.merge-all[aria-disabled="true"] { color: var(--text-disabled); }
+.window.is-empty .merge-all { display: none; }
+
+/* Mehrfachauswahl: getönte Karte mit Häkchen, klar getrennt vom offenen Chat (nur Kontur) */
+.world .lane-heads .lane-head.bcard.is-selected {
+  background: color-mix(in srgb, var(--fill-accent) 14%, var(--bg-surface));
+  box-shadow: 0 0 0 2px var(--fill-accent), var(--shadow-md);
+}
+.world .lane-head.bcard.is-along { opacity: .55; scale: .96; }
+.card-check {
+  position: absolute; top: -8px; left: -8px;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-full); background: var(--fill-accent); color: #fff;
+  font-size: var(--size-caption); line-height: 1; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums;
+}
+.card-check .icon { width: 10px; height: 10px; stroke-width: 2.5; }
+
+/* Nach dem Merge: das Blau läuft zweimal um die Zielkarte, wie beim Laden (Lucas, 18.12.2026) */
+@property --ring { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.world .lane-heads .lane-head.bcard.is-loading { box-shadow: 0 0 0 1px var(--border), var(--shadow-md); }
+.bcard.is-loading::after {
+  content: ""; position: absolute; inset: -2px; padding: 2px; pointer-events: none;
+  border-radius: calc(var(--radius-panel) + 2px);
+  background: conic-gradient(from var(--ring), transparent 35%, var(--fill-accent) 95%, transparent);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: ring-run 1s linear 2 both;
+}
+@keyframes ring-run { to { --ring: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .bcard.is-loading::after { animation: none; background: var(--fill-accent); } }
 
 /* Quelle eines Eintrags im Projekt-Stand */
 .diff-src { font-size: var(--size-footnote); line-height: var(--lh-footnote); color: var(--text-muted); text-align: right; }
