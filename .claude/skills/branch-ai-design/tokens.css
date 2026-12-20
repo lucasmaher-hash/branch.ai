@@ -45,6 +45,7 @@
   --bg-surface: var(--cream-0);    /* Karten, Panels, Composer */
   --bg-popover: var(--cream-0);
   --bg-hover: var(--cream-300);
+  --bg-surface-hover: var(--cream-300); /* Hover auf --bg-surface / --bg-popover, im Dunkelmodus heller als #30302e */
   --bg-active: var(--cream-400);
   --bg-user-msg: var(--cream-300);
   --bg-accent: var(--blue-100);
@@ -216,6 +217,7 @@
     --bg-canvas: color-mix(in srgb, var(--cream-200) 80%, #000);
     --bg-surface: var(--cream-0);
     --bg-popover: var(--cream-0);
+    --bg-surface-hover: var(--cream-400);
     --bg-user-msg: #141413;
     --fill-primary: var(--ink-000);
     --fill-primary-hover: #e1e0d9;

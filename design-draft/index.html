@@ -10,14 +10,15 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261218940000">
-<link rel="stylesheet" href="base.css?v=20261218940000">
-<link rel="stylesheet" href="shell.css?v=20261218940000">
-<link rel="stylesheet" href="tree.css?v=20261218940000">
-<link rel="stylesheet" href="chat.css?v=20261218940000">
-<link rel="stylesheet" href="merge.css?v=20261218940000">
-<link rel="stylesheet" href="interact.css?v=20261218940000">
-<link rel="stylesheet" href="side.css?v=20261218940000">
+<link rel="stylesheet" href="../.claude/skills/branch-ai-design/tokens.css?v=20261220010000">
+<link rel="stylesheet" href="base.css?v=20261220010000">
+<link rel="stylesheet" href="shell.css?v=20261220010000">
+<link rel="stylesheet" href="tree.css?v=20261220010000">
+<link rel="stylesheet" href="chat.css?v=20261220010000">
+<link rel="stylesheet" href="merge.css?v=20261220010000">
+<link rel="stylesheet" href="interact.css?v=20261220010000">
+<link rel="stylesheet" href="side.css?v=20261220010000">
+<link rel="stylesheet" href="home.css?v=20261220010000">
 </head>
 <body>
 <!-- Icons: eigene, schlichte Linien-Icons 16 px, Strich 1.5 -->
@@ -44,7 +45,7 @@
     <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"/></symbol>
     <symbol id="i-merge" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="10.5" r="1.5"/><path d="M4.5 5v6M4.5 5c0 3 2.5 5.5 5.5 5.5"/></symbol>
     <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3M6 8h4M6 10.5h4"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 16 16"><path d="M6.9 1.75h2.2l.35 1.6 1.2.5 1.38-.88 1.55 1.55-.88 1.38.5 1.2 1.6.35v2.2l-1.6.35-.5 1.2.88 1.38-1.55 1.55-1.38-.88-1.2.5-.35 1.6H6.9l-.35-1.6-1.2-.5-1.38.88-1.55-1.55.88-1.38-.5-1.2-1.6-.35V6.9l1.6-.35.5-1.2-.88-1.38 1.55-1.55 1.38.88 1.2-.5z"/><circle cx="8" cy="8" r="2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 16 16"><path d="M5.65 3.94Q6.30 3.57 6.40 2.77L6.44 2.46Q6.54 1.67 7.34 1.67L8.66 1.67Q9.46 1.67 9.56 2.46L9.60 2.77Q9.70 3.57 10.35 3.94L10.35 3.94Q10.99 4.31 11.73 4.00L12.02 3.88Q12.75 3.57 13.15 4.26L13.82 5.41Q14.22 6.10 13.58 6.58L13.33 6.77Q12.69 7.26 12.69 8.00L12.69 8.00Q12.69 8.74 13.33 9.23L13.58 9.42Q14.22 9.90 13.82 10.59L13.15 11.74Q12.75 12.43 12.02 12.12L11.73 12.00Q10.99 11.69 10.35 12.06L10.35 12.06Q9.70 12.43 9.60 13.23L9.56 13.54Q9.46 14.33 8.66 14.33L7.34 14.33Q6.54 14.33 6.44 13.54L6.40 13.23Q6.30 12.43 5.65 12.06L5.65 12.06Q5.01 11.69 4.27 12.00L3.98 12.12Q3.25 12.43 2.85 11.74L2.18 10.59Q1.78 9.90 2.42 9.42L2.67 9.23Q3.31 8.74 3.31 8.00L3.31 8.00Q3.31 7.26 2.67 6.77L2.42 6.58Q1.78 6.10 2.18 5.41L2.85 4.26Q3.25 3.57 3.98 3.88L4.27 4.00Q5.01 4.31 5.65 3.94z"/><circle cx="8" cy="8" r="2"/></symbol>
     <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".75"/><circle cx="8" cy="8" r=".75"/><circle cx="12.5" cy="8" r=".75"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 16 16"><path d="M8 13V3M3.75 7.25 8 3l4.25 4.25"/></symbol>
     <symbol id="i-arrow-down" viewBox="0 0 16 16"><path d="M8 3v10M3.75 8.75 8 13l4.25-4.25"/></symbol>
@@ -56,15 +57,26 @@
     <symbol id="i-fit" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></symbol>
     <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
     <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.25 9.75A5.5 5.5 0 0 1 6.25 2.75a5.5 5.5 0 1 0 7 7z"/></symbol>
-    <symbol id="i-paperclip"viewBox="0 0 16 16"><path d="m13 7.5-5.25 5.25a3 3 0 0 1-4.25-4.25L9 3a2 2 0 0 1 2.83 2.83L6.5 11.1a1 1 0 0 1-1.4-1.4L10 4.75"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 16 16"><path d="m13 7.5-5.25 5.25a3 3 0 0 1-4.25-4.25L9 3a2 2 0 0 1 2.83 2.83L6.5 11.1a1 1 0 0 1-1.4-1.4L10 4.75"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.25l2.25 1.25"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4" height="4" rx="1"/><rect x="9.5" y="2.5" width="4" height="4" rx="1"/><rect x="2.5" y="9.5" width="4" height="4" rx="1"/><rect x="9.5" y="9.5" width="4" height="4" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 16 16"><path d="M6.5 3h7M6.5 8h7M6.5 13h7"/><circle cx="3" cy="3" r=".5"/><circle cx="3" cy="8" r=".5"/><circle cx="3" cy="13" r=".5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 16 16"><path d="M6.25 2.25v4L4 8.5v1.25h8V8.5L9.75 6.25v-4M5.5 2.25h5M8 9.75v4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2"/></symbol>
   </defs>
 </svg>
 
 <header class="topbar" aria-label="Projekte">
-  <button class="icon-btn" id="home" type="button" aria-label="Start"><svg class="icon"><use href="#i-home"/></svg></button> <!-- noch ohne Funktion (Lucas, 18.12.2026) -->
+  <button class="icon-btn" id="home" type="button" aria-label="Projektübersicht" aria-pressed="false" data-title="Projektübersicht"><svg class="icon"><use href="#i-home"/></svg></button>
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <button class="icon-btn" id="open-project" title="Projekt öffnen oder anlegen (⌘O)"><svg class="icon"><use href="#i-plus"/></svg></button>
   <div class="topbar-actions">
+    <button class="icon-btn usage-btn" id="open-usage" type="button" aria-label="Nutzung" aria-haspopup="dialog" aria-expanded="false" data-title="Nutzung">
+      <svg class="usage-ring" viewBox="0 0 18 18" aria-hidden="true">
+        <circle class="usage-track" cx="9" cy="9" r="6.5"/>
+        <circle class="usage-arc" id="usage-arc" cx="9" cy="9" r="6.5"/>
+      </svg>
+    </button>
     <button class="icon-btn" id="open-settings" aria-label="Einstellungen" data-title="Einstellungen (⌘,)" aria-haspopup="dialog"><svg class="icon"><use href="#i-settings"/></svg></button>
   </div>
 </header>
@@ -74,8 +86,10 @@
   <aside class="sidebar" aria-label="Linke Leiste">
     <div class="side-head"><button class="icon-btn" data-toggle="left" title="Linke Leiste ausblenden (⌘B)"><svg class="icon"><use href="#i-sidebar"/></svg></button></div>
     <div class="sb-scroll">
-      <button class="sb-row sb-state" id="open-state" data-title="Projekt-Stand ein- und ausblenden" aria-expanded="false" aria-controls="side-state"><svg class="icon"><use href="#i-doc"/></svg><span class="label">state.md</span></button>
-      <div class="side-state" id="side-state"></div>
+      <div class="side-md" id="side-state-wrap">
+        <button class="sb-row sb-state" id="open-state" data-title="Projekt-Stand ein- und ausblenden" aria-expanded="false" aria-controls="side-state"><svg class="icon"><use href="#i-doc"/></svg><span class="label">state.md</span></button>
+        <div class="side-state" id="side-state"></div>
+      </div>
       <div class="side-own">
         <div id="side-items"></div>
         <button class="sb-row sb-state" id="side-add" type="button" aria-label="Neue Notiz" data-title="Neue Notiz"><svg class="icon"><use href="#i-plus"/></svg></button>
@@ -84,6 +98,9 @@
     </div>
     <div class="side-drop" aria-hidden="true"><span>Hier ablegen</span></div>
   </aside>
+
+  <div class="grip grip-left" id="grip-left" role="separator" aria-orientation="vertical" title="Breite ziehen"></div>
+  <div class="edge-left" id="edge-left" aria-hidden="true"></div>
 
   <main class="stage">
     <div class="canvas" id="canvas">
@@ -115,7 +132,29 @@
   <div class="panes" id="panes"></div>
 
 </div>
+<section class="home-view" id="home-view" aria-label="Projektübersicht" hidden>
+  <aside class="home-side" aria-label="Navigation">
+    <div class="home-user"><span class="avatar" aria-hidden="true">LM</span><strong>Lucas Maher</strong></div>
+    <div class="home-search"><svg class="icon"><use href="#i-search"/></svg><input id="home-search" type="search" placeholder="Projekte suchen …" aria-label="Projekte suchen"></div>
+    <nav class="home-nav" id="home-nav"></nav>
+  </aside>
+  <div class="home-main">
+    <header class="home-head">
+      <h1 class="home-title" id="home-title">Zuletzt</h1>
+      <div class="home-actions">
+        <button class="btn btn-secondary" id="home-sort" type="button" aria-haspopup="menu" aria-expanded="false"><span id="home-sort-label">Zuletzt geändert</span><svg class="icon"><use href="#i-chevron-down"/></svg></button>
+        <div class="home-view-toggle" role="group" aria-label="Ansicht">
+          <button class="icon-btn is-on" type="button" data-home-layout="grid" aria-label="Kacheln" data-title="Kacheln"><svg class="icon"><use href="#i-grid"/></svg></button>
+          <button class="icon-btn" type="button" data-home-layout="list" aria-label="Liste" data-title="Liste"><svg class="icon"><use href="#i-list"/></svg></button>
+        </div>
+        <button class="btn btn-primary" id="home-new" type="button"><svg class="icon"><use href="#i-plus"/></svg>Neues Projekt</button>
+      </div>
+    </header>
+    <div class="home-body"><div class="home-grid" id="home-grid"></div></div>
+  </div>
+</section>
 <div class="menu" id="menu" hidden></div>
+<div class="usage-pop" id="usage-pop" role="dialog" aria-label="Nutzung" hidden></div>
 <div class="tip" id="tip" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -191,8 +230,8 @@
     </div>
   </div>
 </div>
-<script src="data.js?v=20261218940000"></script>
-<script src="side.js?v=20261218940000"></script>
-<script src="app.js?v=20261218940000"></script>
+<script src="data.js?v=20261220010000"></script>
+<script src="side.js?v=20261220010000"></script>
+<script src="app.js?v=20261220010000"></script>
 </body>
 </html>

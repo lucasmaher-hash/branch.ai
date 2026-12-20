@@ -10,6 +10,7 @@
   --git-added: #32d74b; --git-removed: #ff2c56; --git-modified: #ffd014; --git-merged: #b796ff;
   --git-conflicting: #fa832e; --git-draft: #a6a6a6; --git-closed: #ff6159;
   --bg-canvas: color-mix(in srgb, var(--cream-200) 80%, #000); --bg-user-msg: #141413;
+  --bg-surface-hover: var(--cream-400);
   --fill-primary-hover: #e1e0d9; --fill-secondary-hover: rgb(var(--line-base) / .14);
   --text-on-fill: #141413; --shadow-color: #0000003d;
 }
@@ -44,15 +45,17 @@ h1, h2, h3, p { margin: 0; }
 .window.sidebar-closed { grid-template-columns: var(--sidebar-rail-w) minmax(var(--pane-min), 1fr) 6px var(--chat-w); }
 .window > * { min-width: 0; min-height: 0; }
 
-.sidebar { background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.sidebar { background: var(--bg-sidebar); display: flex; flex-direction: column; overflow: hidden; }
 .stage { display: flex; flex-direction: column; background: var(--bg-canvas); }
 .canvas { position: relative; flex: 1; overflow: auto; }
 .pane { display: flex; flex-direction: column; background: var(--bg-page); }
 
 /* Linie am rechten Rand: schließt ohne Lücke an die Linie unter dem Chat-Kopf an */
-.grip { position: relative; cursor: col-resize; background: var(--bg-canvas); }
+.grip { position: relative; z-index: 6; cursor: col-resize; background: var(--bg-canvas); }
+.grip-left { background: var(--bg-sidebar); }
 .grip::before { content: ""; position: absolute; inset: 0 0 0 auto; width: 1px; background: var(--border); }
-.grip:hover::before { width: 2px; background: var(--fill-accent); transition: background var(--dur-fast) var(--ease-out); }
+.grip::after { content: ""; position: absolute; inset: 0 -3px 0 0; }
+.grip:hover::before, .grip.is-active::before { width: 2px; background: var(--fill-accent); transition: background var(--dur-fast) var(--ease-out); }
 
 /* ---------- Titelleisten ---------- */
 .titlebar {

@@ -84,23 +84,27 @@ const mix = (a, b, e) => a + (b - a) * e
 // ein Merge-Punkt liegt rechts vom Ende des gemergten Branches. So läuft keine Linie rückwärts und keine beginnt im Leeren.
 // Abgezweigt wird immer am letzten Punkt der Linie, links von der Karte, nie an der Karte selbst (Lucas, 18.12.2026).
 // So stehen alle Karten offener Branches in einer gemeinsamen Spalte.
-function layoutX() {
+function layoutX(list = branches) {
   const memo = new Map()
+  const find = (id) => list.find((b) => b.id === id)
+  const tgt = (m) => find(m.into || m.parent)
+  const mInto = (b) => list.filter((m) => m.state === 'merged' && tgt(m) === b)
   const once = (key, f) => { if (!memo.has(key)) { memo.set(key, 0); memo.set(key, f()) } return memo.get(key) }
   // Startpunkt auf der eigenen Linie: nötig, wenn ein Branch ohne Runde gemergt wurde oder jemand vor seiner ersten Runde abzweigt
-  const hasDot = (b) => !b.parent || (!hasCard(b) && isEmptyBranch(b)) || branches.some((o) => o.parent === b.id && o.fork < b.from)
-  const forkX = (b) => { const p = byId(b.parent); return b.fork >= p.from && !isEmptyBranch(p) ? roundX(p, Math.min(b.fork, p.to)) : startX(p) }
+  const hasDot = (b) => !b.parent || (!hasCard(b) && isEmptyBranch(b)) || list.some((o) => o.parent === b.id && o.fork < b.from)
+  const forkX = (b) => { const p = find(b.parent); return b.fork >= p.from && !isEmptyBranch(p) ? roundX(p, Math.min(b.fork, p.to)) : startX(p) }
   const startX = (b) => once('start|' + b.id, () => (b.parent ? forkX(b) + STEP : t(0)))
   const roundX = (b, r) => once(`${r}|${b.id}`, () => Math.max(
     r > b.from ? roundX(b, r - 1) + STEP : startX(b) + (hasDot(b) ? STEP : 0),
-    ...mergedInto(b).filter((m) => m.mergeRow === r).map((m) => endX(m) + STEP)))
+    ...mInto(b).filter((m) => m.mergeRow === r).map((m) => endX(m) + STEP)))
   const endX = (b) => (isEmptyBranch(b) ? startX(b) : roundX(b, b.to))
-  const cards = Math.max(...branches.filter(hasCard).map(endX)) + CARD_GAP
-  return new Map(branches.map((b) => [b.id, {
+  const open = list.filter(hasCard)
+  const cards = Math.max(...(open.length ? open : list).map(endX)) + CARD_GAP
+  return new Map(list.map((b) => [b.id, {
     y: 0, my: null, // Höhe der Zeile und des Merge-Ziels, setzt layoutTree
     sx: b.parent ? forkX(b) : startX(b), x0: startX(b), // Abzweigpunkt und Beginn der eigenen Linie
     xs: Array.from({ length: Math.max(0, b.to - b.from + 1) }, (_, i) => roundX(b, b.from + i)),
-    cx: hasCard(b) ? cards : null, mx: b.state === 'merged' ? roundX(mergeTarget(b), b.mergeRow) : null,
+    cx: hasCard(b) ? cards : null, mx: b.state === 'merged' ? roundX(tgt(b), b.mergeRow) : null,
     tail: hasCard(b) ? null : endX(b), // Rest der Linie zur verschwundenen Karte, zieht sich beim Merge zurück
     dot: hasDot(b),
   }]))
@@ -108,28 +112,173 @@ function layoutX() {
 const endOf = (g) => g.xs.at(-1) ?? g.x0
 const rightOf = (g) => (g.cx != null ? g.cx + CARD_W : g.mx ?? Math.max(endOf(g), g.x0 + STEP))
 
-// ---------- Etagen (Lucas, 18.12.2026) ----------
-// Feste Ebenen im Abstand LANE. Main ist Ebene 0. Ein Branch liegt eine Ebene weiter außen als sein Eltern-Branch,
-// auf dessen Seite (oben = negativ, unten = positiv). Ist die Etage in seinem Zeitraum belegt, rückt er eine weiter nach außen.
-// Wer zeitlich hintereinander liegt, teilt sich die Etage.
-function layoutTree() {
-  const main = rootLine(), next = layoutX()
-  const depth = (b) => (b.parent ? 1 + depth(byId(b.parent)) : 0)
-  branches.forEach((b) => { if (b !== main && !b.side) b.side = b.pos < main.pos ? -1 : 1 })
-  const taken = new Map() // Ebene → belegte Zeiträume
-  main.level = 0
-  branches.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork).forEach((b) => {
-    const p = byId(b.parent), side = p === main ? b.side : Math.sign(p.level) || b.side
-    let level = p.level + side
+// ---------- Etagen & Kreuzungsminimierung (Lucas, 18.12.2026) ----------
+// Feste Ebenen im Abstand LANE. Main/Wurzel ist Ebene 0. Grundregel: so wenig Überkreuzungen wie möglich.
+// Wird von einer Seite auf die andere gemergt und liegen Stränge dazwischen, wechselt der ganze Strang die Seite / Etage.
+function subtreeOf(list, rootId) {
+  const out = []
+  const walk = (id) => {
+    const b = list.find((x) => x.id === id); if (!b) return
+    out.push(b)
+    list.filter((x) => x.parent === id).forEach((c) => walk(c.id))
+  }
+  walk(rootId)
+  return out
+}
+function scoreTreeLevels(list, next, lvls, root, initSides) {
+  const find = (id) => list.find((b) => b.id === id)
+  const spineEnd = (b) => { const g = next.get(b.id); return g.cx != null ? rightOf(g) : g.mx != null ? Math.max(endOf(g), g.mx - STEP) : endOf(g) }
+  const verts = []
+  let crossings = 0, span = 0, drift = 0
+  for (const b of list) {
+    const g = next.get(b.id), lb = lvls.get(b.id)
+    if (b !== root && Math.sign(lb) !== (initSides.get(b.id) || 1)) drift++
+    if (b.parent) {
+      const lp = lvls.get(b.parent)
+      span += Math.abs(lb - lp)
+      verts.push({ x1: g.sx, x2: g.x0, y1: lp, y2: lb, a: b.parent, b: b.id })
+    }
+    if (b.state === 'merged') {
+      const tgt = find(b.into || b.parent), lt = lvls.get(tgt.id)
+      const bend = Math.max(endOf(g), g.mx - STEP)
+      span += Math.abs(lb - lt)
+      verts.push({ x1: bend, x2: g.mx, y1: lb, y2: lt, a: b.id, b: tgt.id })
+    }
+  }
+  // Kante kreuzt waagerechte Linie einer anderen Spur
+  for (const v of verts) {
+    const lo = Math.min(v.y1, v.y2), hi = Math.max(v.y1, v.y2)
+    if (hi - lo <= 1) continue
+    for (const o of list) {
+      if (o.id === v.a || o.id === v.b) continue
+      const loL = lvls.get(o.id)
+      if (loL <= lo || loL >= hi) continue
+      const og = next.get(o.id), ox1 = og.x0, ox2 = spineEnd(o)
+      if (ox1 < v.x2 && ox2 > v.x1) crossings += o === root ? 1.5 : 1
+    }
+  }
+  // Zwei schräge Übergänge kreuzen sich im selben x-Bereich
+  for (let i = 0; i < verts.length; i++) {
+    for (let j = i + 1; j < verts.length; j++) {
+      const u = verts[i], v = verts[j]
+      if (u.x1 < v.x2 && v.x1 < u.x2 && (u.y1 - v.y1) * (u.y2 - v.y2) < 0) crossings += 1
+    }
+  }
+  return { crossings, total: crossings * 1000 + span * 2 + drift * 0.05 }
+}
+function validLevels(list, next, lvls, root) {
+  if (lvls.get(root.id) !== 0) return false
+  const byLvl = new Map()
+  for (const b of list) {
+    const l = lvls.get(b.id)
+    if (b !== root && l === 0) return false
+    const g = next.get(b.id), s = g.sx, e = rightOf(g)
+    const arr = byLvl.get(l) || []
+    if (arr.some(([s2, e2]) => s < e2 && s2 < e)) return false
+    arr.push([s, e]); byLvl.set(l, arr)
+  }
+  return true
+}
+function placeWithPush(list, next, baseLvls, root, subIds, targetMap) {
+  const cand = new Map(baseLvls)
+  for (const [id, l] of targetMap) cand.set(id, l)
+  const fixed = new Set(subIds)
+  for (let guard = 0; guard < list.length * 4; guard++) {
+    let moved = false
+    for (const o of list) {
+      if (o === root || fixed.has(o.id)) continue
+      const ol = cand.get(o.id), og = next.get(o.id), os = og.sx, oe = rightOf(og)
+      const clash = list.some((x) => {
+        if (x === o || cand.get(x.id) !== ol) return false
+        const xg = next.get(x.id)
+        return os < rightOf(xg) && xg.sx < oe
+      })
+      if (!clash) continue
+      const step = Math.sign(ol) || 1
+      for (const d of subtreeOf(list, o.id)) {
+        if (!fixed.has(d.id)) cand.set(d.id, cand.get(d.id) + step)
+      }
+      moved = true
+    }
+    if (!moved) break
+  }
+  return validLevels(list, next, cand, root) ? cand : null
+}
+function minimizeCrossings(list, next, lvls, root, initSides) {
+  let best = lvls, bestScore = scoreTreeLevels(list, next, best, root, initSides)
+  if (bestScore.crossings === 0) return best
+  for (let pass = 0; pass < 8 && bestScore.crossings > 0; pass++) {
+    let improved = false
+    const vals = [...best.values()]
+    const lo = Math.min(...vals) - 1, hi = Math.max(...vals) + 1
+    for (const b of list) {
+      if (b === root) continue
+      const sub = subtreeOf(list, b.id), subIds = sub.map((x) => x.id)
+      const curL = best.get(b.id)
+      for (let k = lo; k <= hi; k++) {
+        if (k === 0 || k === curL) continue
+        const s = Math.sign(k), flip = s !== Math.sign(curL)
+        // Ganzen Strang (Branch + Unterbranches) auf Ebene k setzen und ggf. Konflikte nach außen rücken
+        const targetMap = new Map()
+        for (const d of sub) {
+          const rel = best.get(d.id) - curL
+          targetMap.set(d.id, flip ? k + s * Math.abs(rel) : k + rel)
+        }
+        const candidates = [placeWithPush(list, next, best, root, subIds, targetMap)]
+        if (sub.length > 1 && !flip) candidates.push(placeWithPush(list, next, best, root, [b.id], new Map([[b.id, k]])))
+        for (const cand of candidates) {
+          if (!cand) continue
+          const sc = scoreTreeLevels(list, next, cand, root, initSides)
+          if (sc.total + 1e-6 < bestScore.total) { best = cand; bestScore = sc; improved = true }
+        }
+      }
+    }
+    if (!improved) break
+  }
+  // Leere Zwischenebenen auf jeder Seite zusammenziehen (z. B. 0, 2, 3, 4 → 0, 1, 2, 3)
+  const compact = new Map(best)
+  for (const s of [-1, 1]) {
+    const used = [...new Set([...compact.values()].filter((l) => Math.sign(l) === s))].sort((a, b) => Math.abs(a) - Math.abs(b))
+    const map = new Map(used.map((l, idx) => [l, s * (idx + 1)]))
+    for (const [id, l] of compact) if (map.has(l)) compact.set(id, map.get(l))
+  }
+  return validLevels(list, next, compact, root) ? compact : best
+}
+function layoutTree(list = branches, { persist = true, optimize = true } = {}) {
+  const main = list.find((b) => !b.parent), next = layoutX(list)
+  const find = (id) => list.find((b) => b.id === id)
+  const depth = (b) => (b.parent ? 1 + depth(find(b.parent)) : 0)
+  const initSides = new Map()
+  list.forEach((b) => {
+    if (b === main) return
+    const s = b.side || (b.pos < main.pos ? -1 : 1)
+    initSides.set(b.id, s)
+    if (persist && !b.side) b.side = s
+  })
+  const taken = new Map(), lvls = new Map([[main.id, 0]])
+  list.filter((b) => b !== main).sort((a, b) => depth(a) - depth(b) || a.fork - b.fork).forEach((b) => {
+    const p = find(b.parent), pl = lvls.get(p.id)
+    let side = p === main ? initSides.get(b.id) : Math.sign(pl) || initSides.get(b.id)
+    // Direkt von Main in einen anderen Branch gemergt: automatisch dessen Seite bevorzugen
+    if (p === main && b.state === 'merged' && !b.prefLevel) {
+      const tgt = find(b.into || b.parent)
+      if (tgt && tgt !== main && lvls.has(tgt.id)) side = Math.sign(lvls.get(tgt.id)) || side
+    }
+    let level = pl + side
     if (b.prefLevel && Math.sign(b.prefLevel) === side && Math.abs(b.prefLevel) > Math.abs(level)) level = b.prefLevel
     const g = next.get(b.id), s = g.sx, e = rightOf(g)
     while ((taken.get(level) || []).some(([s2, e2]) => s < e2 && s2 < e)) level += side
     taken.set(level, [...(taken.get(level) || []), [s, e]])
-    b.level = level; b.side = side
+    lvls.set(b.id, level)
   })
-  const top = Math.min(0, ...branches.map((b) => b.level))
-  branches.forEach((b) => { next.get(b.id).y = b.pos = 160 + (b.level - top) * LANE })
-  branches.forEach((b) => { if (b.state === 'merged') next.get(b.id).my = mergeTarget(b).pos })
+  const finalLvls = optimize && !(persist && drag?.kind === 'lane') ? minimizeCrossings(list, next, lvls, main, initSides) : lvls
+  const top = Math.min(0, ...finalLvls.values())
+  list.forEach((b) => {
+    const lvl = finalLvls.get(b.id), y = 160 + (lvl - top) * LANE
+    next.get(b.id).y = y
+    if (persist) { b.level = lvl; if (b !== main) b.side = Math.sign(lvl) || 1; b.pos = y }
+  })
+  list.forEach((b) => { if (b.state === 'merged') next.get(b.id).my = next.get(find(b.into || b.parent).id).y })
   return next
 }
 
@@ -313,6 +462,7 @@ function renderSidebar() {
   }
   const html = groups.map(([g, h]) => [h, stateEntries.filter((e) => e.kind === g)]).filter(([, list]) => list.length).map(([h, list]) => `<section><h3>${h}</h3>${list.map(row).join('')}</section>`).join('')
   $('#side-state').innerHTML = stateShown ? html || '<p class="side-empty">Noch nichts festgehalten. Einträge kommen aus Main und aus Merges.</p>' : ''
+  $('#side-state-wrap').classList.toggle('is-open', stateShown)
   $('#open-state').classList.toggle('is-active', stateShown); $('#open-state').setAttribute('aria-expanded', stateShown)
 }
 
@@ -344,13 +494,12 @@ function paneChat(b, i) {
         <button class="foot-btn" type="button" data-foot-merge="${i}" data-title="${esc(b.name)} in einen anderen Chat mergen">${icon('merge')}Mergen</button>
         <button class="foot-btn foot-model" type="button" data-model="${i}" aria-haspopup="menu" aria-expanded="false" data-title="Modell und Aufwand">${MODELS[modelOf(b)]} <span class="foot-effort">${EFFORTS[effortOf(b)][0]}</span><span class="foot-meter" aria-hidden="true"><span style="width:${EFFORTS[effortOf(b)][1]}%"></span></span></button>
       </div>`
+  const last = i === panes.length - 1
   return `
     <header class="titlebar pane-head">
       <div class="titlebar-title"><span class="title" data-title="Doppelklick zum Umbenennen">${esc(b.name)}</span><button class="icon-btn chat-switch" data-switch="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Chat wechseln" data-title="Chat wechseln">${icon('chevron-down')}</button></div>
       <div class="titlebar-actions">${chipFor(b)}
-        ${panes.length > 1 ? `<button class="icon-btn" data-close="${i}" title="Chat schließen">${icon('x')}</button>` : ''}
-        <button class="icon-btn" data-split-pick="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Zweiten Chat daneben öffnen" data-title="Chat daneben öffnen">${icon('split')}</button>
-        ${i === panes.length - 1 ? fullBtn() : ''}${hideRight(i)}
+        ${last ? `<button class="icon-btn" data-split-pick="${i}" aria-haspopup="menu" aria-expanded="false" aria-label="Zweiten Chat daneben öffnen" data-title="Chat daneben öffnen">${icon('split')}</button>${fullBtn()}${hideRight(i)}` : `<button class="icon-btn" data-close="${i}" title="Chat schließen">${icon('x')}</button>`}
       </div>
     </header>
     <div class="messages">${list}</div>
@@ -386,7 +535,7 @@ function renderPanes() {
     const m = el.querySelector('.messages'); if (!m) return
     scroll[el.dataset.bid] = m.scrollHeight - m.scrollTop - m.clientHeight < 24 ? null : m.scrollTop
   })
-  host.innerHTML = panes.map((p, i) => `<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id}">${paneChat(byId(p.id), i)}</section>`).join('')
+  host.innerHTML = panes.map((p, i) => `${i > 0 ? `<div class="pane-grip" data-pane-grip="${i}" role="separator" aria-orientation="vertical" title="Breite ziehen"></div>` : ''}<section class="pane${i === focus ? ' is-focus' : ''}" data-pane="${i}" data-bid="${p.id}" style="flex:${p.w || 1} 1 0px">${paneChat(byId(p.id), i)}</section>`).join('')
   host.querySelectorAll('.pane').forEach((el) => { const m = el.querySelector('.messages'); if (m) { m.scrollTop = scroll[el.dataset.bid] ?? m.scrollHeight; markEnd(m) } })
   host.querySelectorAll('.composer textarea').forEach((ta) => ta.value && autosize(ta))
   if (focusId) { const ta = host.querySelector(`.composer[data-id="${focusId}"] textarea`); if (ta) { ta.focus(); ta.setSelectionRange(caret, caret) } }
@@ -412,15 +561,28 @@ function showRound(id, r, smooth) {
   const m = $(`.pane[data-bid="${id}"] .messages`), el = m?.querySelector(`[data-round="${r}"]`); if (!el) return
   m.scrollTo({ top: el.offsetTop - m.offsetTop - 16, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' })
 }
-const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : 280)
+const SIDE_DEF = 280, SIDE_MIN = 180, SIDE_MAX = 560, SIDE_SNAP = 100
+let leftSideW = SIDE_DEF
+const leftW = () => ($('#window').classList.contains('left-closed') ? 0 : leftSideW)
+const setLeftSideW = (w) => { leftSideW = w; $('#window').style.setProperty('--side-w', w + 'px') }
 // Drei Chats nebeneinander passen ab 1024 px Fensterbreite (Lucas, 18.12.2026): Wird es eng,
 // geben erst der Baum und dann die Panes nach, zuletzt klappt die linke Leiste ein. Mehr als drei nur, wenn alle bequem Platz haben.
-const PANE_OK = 360, PANE_SNUG = 300, PANE_TIGHT = 256, TREE_OK = 360, TREE_SNUG = 300, TREE_TIGHT = 240, GRIP = 6
+const PANE_OK = 360, PANE_SNUG = 300, PANE_TIGHT = 256, PANE_MIN_DRAG = 240, TREE_OK = 360, TREE_SNUG = 300, TREE_TIGHT = 240, GRIP = 6
 let treeMin = TREE_OK
+const minPanesW = () => (panes.length > 1 ? PANE_MIN_DRAG : PANE_OK) * panes.length
+function maxLeftSideW() {
+  const c = $('#window').classList, rightOff = c.contains('right-closed') || c.contains('is-empty'), full = c.contains('chat-full')
+  const rightMin = rightOff ? 0 : (full ? minPanesW() : minPanesW() + GRIP)
+  return Math.min(SIDE_MAX, innerWidth - rightMin - (full ? 0 : TREE_TIGHT))
+}
 const maxPanes = () => Math.max(1, Math.floor((innerWidth - leftW() - GRIP - TREE_OK) / PANE_OK), Math.min(3, Math.floor((innerWidth - GRIP - TREE_TIGHT) / PANE_TIGHT)))
 function fitPaneWidth() {
   const n = panes.length, room = (tree) => (innerWidth - leftW() - GRIP - tree) / n
-  if (leftW() && room(TREE_TIGHT) < (n > 1 ? PANE_TIGHT : PANE_SNUG)) $('#window').classList.add('left-closed')
+  if (leftW() && room(TREE_TIGHT) < (n > 1 ? PANE_TIGHT : PANE_SNUG)) {
+    const availSide = innerWidth - GRIP - TREE_TIGHT - n * (n > 1 ? PANE_TIGHT : PANE_SNUG)
+    if (availSide >= SIDE_MIN) setLeftSideW(Math.min(leftSideW, availSide))
+    else $('#window').classList.add('left-closed')
+  }
   treeMin = room(TREE_OK) >= PANE_OK ? TREE_OK : room(TREE_SNUG) >= PANE_SNUG ? TREE_SNUG : TREE_TIGHT
   const w = $('#window').style
   w.setProperty('--pane-min', treeMin + 'px')
@@ -429,13 +591,14 @@ function fitPaneWidth() {
 function render() { renderTree(); renderSidebar(); renderPanes(); save() }
 
 const noRoom = () => toast('Kein Platz für einen weiteren Chat: erst einen schließen oder das Fenster breiter ziehen')
+const avgPaneW = () => panes.reduce((s, p) => s + (p.w || 1), 0) / Math.max(1, panes.length)
 function openBranch(id, newPane = false) {
   $('#window').classList.remove('right-closed')
   const target = { type: 'chat', id }
   const existing = panes.findIndex((p) => p.type === 'chat' && p.id === id)
   if (existing >= 0) focus = existing // schon offen: hinspringen statt verdoppeln
-  else if (!newPane) panes[focus] = target
-  else if (panes.length < maxPanes()) { panes.splice(++focus, 0, target); fitPaneWidth() } // direkt neben den aktiven Chat
+  else if (!newPane) panes[focus] = panes[focus].w ? { ...target, w: panes[focus].w } : target
+  else if (panes.length < maxPanes()) { if (panes.some((p) => p.w)) target.w = avgPaneW(); panes.splice(++focus, 0, target); fitPaneWidth() } // direkt neben den aktiven Chat
   else return noRoom()
   render()
 }
@@ -481,12 +644,12 @@ $('#menu').addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true) }
 })
 const closeFork = () => closeScrim('#fork')
-const closeOverlays = () => { closeMenu(); closeFork() }
+const closeOverlays = () => { closeMenu(); closeUsage(); closeFork() }
 
 // Offenes Fenster sperrt alles dahinter: Tab und Klicks bleiben im Fenster, beim Schließen kehrt der Fokus zurück
 const SCRIMS = ['#finder', '#settings', '#fork', '#merge', '#preview', '#dialog'], scrimBack = {}
 const scrimOpen = () => SCRIMS.some((id) => !$(id).hidden)
-const syncInert = () => { $('.topbar').inert = $('#window').inert = scrimOpen(); $('#settings').inert = !$('#dialog').hidden }
+const syncInert = () => { $('.topbar').inert = $('#window').inert = $('#home-view').inert = scrimOpen(); $('#settings').inert = !$('#dialog').hidden }
 function openScrim(id) { scrimBack[id] = document.activeElement; $(id).hidden = false; syncInert() }
 function closeScrim(id) {
   if ($(id).hidden) return
@@ -539,11 +702,12 @@ function moveView(to, dur, ease) {
   }, ease)
 }
 const holdView = () => { autoFit = false; stopCam?.(); cam = null }
+const MIN_Z = 0.5, MAX_Z = 2.5
 function zoomAt(cx, cy, factor) {
   holdView()
   const r = canvas.getBoundingClientRect()
   const px = cx - r.left, py = cy - r.top
-  const z = Math.min(2.5, Math.max(Math.min(0.3, view.z), view.z * factor))
+  const z = Math.min(MAX_Z, Math.max(Math.min(MIN_Z, view.z), view.z * factor))
   view.x = px - ((px - view.x) / view.z) * z
   view.y = py - ((py - view.y) / view.z) * z
   view.z = z
@@ -639,16 +803,16 @@ function showSplit(z) {
 }
 function dropSplit(z, id) {
   let at = z.at
-  if (z.replace) panes[at] = { type: 'chat', id }
+  if (z.replace) panes[at] = panes[at].w ? { type: 'chat', id, w: panes[at].w } : { type: 'chat', id }
   else {
-    const pane = z.cur >= 0 ? panes.splice(z.cur, 1)[0] : { type: 'chat', id }
+    const pane = z.cur >= 0 ? panes.splice(z.cur, 1)[0] : { type: 'chat', id, ...(panes.some((p) => p.w) ? { w: avgPaneW() } : {}) }
     if (z.cur >= 0 && z.cur < at) at--
     panes.splice(at, 0, pane)
     fitPaneWidth()
   }
   focus = at
   render()
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#panes').children[at]?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#panes').querySelectorAll('.pane')[at]?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
 }
 
 let drag = null
@@ -840,15 +1004,32 @@ function startMerge(level) {
   parent.notes = [...new Set([`${nameList(sources)} ${sources.length > 1 ? 'sind' : 'ist'} gemergt`, ...fresh.map((e) => plain(e.text)), ...(parent.notes || []).filter((n) => !isHint(n))])].slice(0, 3)
   // Der Merge ist im Ziel-Chat eine eigene Runde, auch mit mehreren Branches: sie teilen sich einen Merge-Punkt
   parent.to += 1; messages[parent.id].push({ ...M(sources[0].id, nameList(sources), fresh.length), ...(sources.length > 1 && { ids: sources.map((b) => b.id) }) })
+  const targetSide = Math.sign(parent.level)
   for (const b of sources) {
     b.state = 'merged'; b.mergeRow = parent.to
     if (parent.id !== b.parent) b.into = parent.id
+    delete b.prefLevel
+    // Strang wechselt auf die Seite des Ziels, damit so wenig Überkreuzungen wie möglich entstehen (Lucas, 18.12.2026)
+    if (targetSide) subtreeOf(branches, b.id).forEach((d) => { if (d !== rootLine()) { d.side = targetSide; delete d.prefLevel } })
     delete proposals[b.id]
   }
-  if (oldMain) {
-    parent.state = 'main'; delete proposals[parent.id]
-    if (!panes.some((p) => p.id === parent.id)) panes.forEach((p) => { if (p.id === oldMain.id) p.id = parent.id }) // wer in Main war, schreibt im neuen weiter
+  if (oldMain) { parent.state = 'main'; delete proposals[parent.id] }
+  // Ziel-Chat automatisch rechts öffnen und gemergte (nur lesbare) Chats schließen (Lucas, 18.12.2026)
+  const mergedIds = new Set(sources.map((b) => b.id))
+  if (panes.some((p) => p.id === parent.id)) {
+    panes = panes.filter((p) => !mergedIds.has(p.id))
+    focus = panes.findIndex((p) => p.id === parent.id)
+  } else {
+    const first = mergedIds.has(panes[focus]?.id) ? focus : panes.findIndex((p) => mergedIds.has(p.id))
+    const at = first >= 0 ? first : focus
+    panes[at] = { ...panes[at], type: 'chat', id: parent.id }
+    panes = panes.filter((p, idx) => idx === at || !mergedIds.has(p.id))
+    focus = panes.findIndex((p) => p.id === parent.id)
   }
+  if (panes.length === 1) delete panes[0].w
+  $('#window').classList.remove('right-closed')
+  fitPaneWidth()
+  bumpUsage(3, 1)
   const done = `${oldMain ? `${parent.name} ist jetzt der Main-Chat` : `${nameList(sources)} in ${parent.name} gemergt`} · ${entries(fresh.length)} im Projekt-Stand`
   mergeRun = { into: parent, notes: oldNotes, phase: 'ring' }
   const shift = renderTree({ dur: MERGE_MS })
@@ -915,8 +1096,28 @@ $('#fork-name').addEventListener('keydown', (e) => {
 })
 $('#fork-pop').addEventListener('click', (e) => { if (e.target.closest('[data-close-pop]')) closeFork() })
 
-// ---------- Panes: Klicks und Senden ----------
+// ---------- Panes: Klicks, Breite ziehen und Senden ----------
 $('#panes').addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('[data-pane-grip]')
+  if (g) {
+    e.preventDefault()
+    const idx = +g.dataset.paneGrip, els = [...$('#panes').querySelectorAll('.pane')]
+    const ws = els.map((el) => el.getBoundingClientRect().width)
+    const a0 = ws[idx - 1], b0 = ws[idx], pair = a0 + b0, minW = Math.min(PANE_MIN_DRAG, pair / 2), sx = e.clientX
+    document.body.classList.add('is-resizing'); g.classList.add('is-active')
+    const move = (m) => {
+      const na = Math.max(minW, Math.min(pair - minW, a0 + m.clientX - sx))
+      ws[idx - 1] = na; ws[idx] = pair - na
+      els.forEach((el, k) => { panes[k].w = ws[k]; el.style.flex = `${ws[k]} 1 0px` })
+    }
+    const up = () => {
+      document.body.classList.remove('is-resizing'); g.classList.remove('is-active')
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+      save()
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+    return
+  }
   const pane = e.target.closest('[data-pane]'); if (!pane) return
   const i = +pane.dataset.pane
   if (i !== focus && !e.target.closest('button')) { focus = i; renderTree(); renderSidebar(); updateToolbar() }
@@ -934,7 +1135,7 @@ $('#panes').addEventListener('click', (e) => {
     wasFull ? Promise.allSettled($('#window').getAnimations().map((a) => a.finished)).then(open) : open() // erst aufklappen lassen, dann neben dem Button öffnen
     return }
   if (t.dataset.footMerge != null) { const b = byId(panes[+t.dataset.footMerge].id); showTree(); startPick(b); return }
-  if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
+  if (t.dataset.close != null) { panes.splice(+t.dataset.close, 1); if (panes.length === 1) delete panes[0].w; focus = Math.min(focus, panes.length - 1); fitPaneWidth(); render() }
   else if (t.dataset.switch != null) {
     // Chat wechseln: alle Chats des Projekts, Main zuerst, der offene mit Häkchen
     if (!$('#menu').hidden && menuAnchor === t) return closeMenu()
@@ -984,6 +1185,11 @@ function startRename(i) {
   input.addEventListener('blur', () => finish(true))
 }
 $('#panes').addEventListener('dblclick', (e) => {
+  if (e.target.closest('[data-pane-grip]')) {
+    panes.forEach((p) => delete p.w)
+    $('#panes').querySelectorAll('.pane').forEach((el) => (el.style.flex = '1 1 0px'))
+    return save()
+  }
   const title = e.target.closest('.pane-head .title'); if (!title) return
   const i = +title.closest('[data-pane]').dataset.pane
   if (panes[i].type === 'chat') startRename(i)
@@ -1012,6 +1218,7 @@ $('#panes').addEventListener('submit', (e) => {
   const r = b.to, rest = (b.notes || []).filter((n) => !n.startsWith(LAST) && n !== NOTHING)
   if (/^Neuer Branch( \d+)?$/.test(b.task)) b.task = clip(text, 40) // Thema für den Merge, auf der Karte steht der Name
   b.notes = [LAST + clip(text, 36), ...rest].slice(0, 2)
+  bumpUsage(2, 1)
   render()
   setTimeout(() => {
     const a = mockReply(text, b, d.stateEntries, list.filter((m) => m.r === 'claude').length - 1)
@@ -1047,7 +1254,7 @@ function mockReply(text, b, state, n) {
 const KEY = 'branch-ai-draft-v2', OLD_KEY = 'branch-ai-draft-v1'
 let saveTimer = null // gesetzt, solange eine Änderung noch nicht gespeichert ist
 // Offene Chats gehören zum Projekt: beim Zurückkehren stehen dieselben nebeneinander
-function keepView() { const d = DATA[projects[activeProject]?.name]; if (d?.messages === messages) d.view = { panes: panes.map((p) => ({ type: 'chat', id: p.id })), focus } }
+function keepView() { const d = DATA[projects[activeProject]?.name]; if (d?.messages === messages) d.view = { panes: panes.map((p) => ({ type: 'chat', id: p.id, ...(p.w ? { w: p.w } : {}) })), focus } }
 function save() { keepView(); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 200) }
 function snapshot() {
   const s = JSON.parse(JSON.stringify({ DATA, projects, activeProject, fs }))
@@ -1089,7 +1296,10 @@ function restoreView() {
     const v = JSON.parse(sessionStorage.getItem(VIEW_KEY)); sessionStorage.removeItem(VIEW_KEY)
     if (!v || v.activeProject !== activeProject || !v.panes.length || !v.panes.every((p) => byId(p.id))) return
     panes = v.panes; focus = v.focus
+    if (v.sideW) setLeftSideW(v.sideW)
+    if (v.leftOpen) $('#window').classList.remove('left-closed')
     if (v.full) toggleFull(true)
+    if (v.home) setHome(true)
   } catch {}
 }
 
@@ -1111,12 +1321,18 @@ $('#start-chat').onclick = () => startProject(projects[activeProject].name)
 $('#open-state').addEventListener('click', () => { stateShown = !stateShown; renderSidebar() })
 document.addEventListener('click', (e) => {
   const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); toast(soon.dataset.soon || 'Im Draft noch ohne Funktion') }
-  if (!e.target.closest('#menu, [data-split-pick], [data-switch], [data-model]')) closeMenu()
+  if (!e.target.closest('#menu, [data-split-pick], [data-switch], [data-model], #home-sort')) closeMenu()
+  if (!e.target.closest('#usage-pop, #open-usage')) closeUsage()
 })
 // Beim Drücken schließen, nicht beim Klick: Das Popover kann unter dem Zeiger aufgehen, dann zählte schon das Loslassen als Klick daneben
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#fork-pop, [data-foot-fork]')) closeFork() })
 const toggleLeft = () => {
-  const opened = !$('#window').classList.toggle('left-closed'); fitPaneWidth()
+  const win = $('#window'), opened = !win.classList.toggle('left-closed')
+  if (opened) {
+    const maxW = maxLeftSideW()
+    if (maxW >= SIDE_MIN && leftSideW > maxW) setLeftSideW(maxW)
+  }
+  fitPaneWidth()
   if (opened && !leftW()) toast('Kein Platz für die linke Leiste: erst einen Chat schließen')
 }
 const toggleRight = () => { const w = $('#window'); if (w.classList.contains('chat-full')) toggleFull(false); w.classList.toggle('right-closed'); updateToolbar() }
@@ -1190,7 +1406,7 @@ document.addEventListener('keydown', (e) => {
     : e.key === '0' ? () => fit({ animate: true }) : e.key === '=' || e.key === '+' ? () => zoomCenter(1.2) : e.key === '-' ? () => zoomCenter(1 / 1.2) : null)
   if (run) { e.preventDefault(); return run() }
   // Nur wenn man nicht tippt. Ein offenes Menü und laufendes Ziehen behalten die Leertaste
-  if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !editable(e.target) && $('#menu').hidden && !drag) {
+  if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !editable(e.target) && !homeOpen && $('#menu').hidden && !drag) {
     if (e.repeat || goHome()) e.preventDefault()
     return
   }
@@ -1198,16 +1414,63 @@ document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea')) e.target.blur(); else { closeOverlays(); clearSelect() }
 })
 
+// Linke Leiste ziehen: Breite verstellen, ganz nach links klappt ein, vom linken Rand herausziehen öffnet sie wieder
+function startLeftResize(e, fromClosed) {
+  e.preventDefault()
+  const win = $('#window'), g = $('#grip-left'), prevW = leftSideW, maxW = maxLeftSideW()
+  if (fromClosed && maxW < SIDE_MIN) return toast('Kein Platz für die linke Leiste: erst einen Chat schließen')
+  const sx = e.clientX, w0 = fromClosed ? 0 : leftSideW
+  const rightOff = win.classList.contains('right-closed') || win.classList.contains('is-empty'), full = win.classList.contains('chat-full')
+  let lastRaw = w0
+  document.body.classList.add('is-resizing'); g.classList.add('is-active')
+  const clampRight = (w) => {
+    if (rightOff || full) return
+    win.style.setProperty('--pane-min', TREE_TIGHT + 'px'); treeMin = TREE_TIGHT
+    const cur = $('#panes').getBoundingClientRect().width, maxC = Math.max(0, innerWidth - w - GRIP - TREE_TIGHT)
+    if (cur > maxC) win.style.setProperty('--chat-w', maxC + 'px')
+  }
+  const move = (m) => {
+    const raw = w0 + m.clientX - sx
+    lastRaw = raw
+    if (fromClosed ? raw < 12 : raw < SIDE_SNAP) { win.classList.add('left-closed'); return }
+    const w = Math.max(fromClosed ? 24 : SIDE_MIN, Math.min(maxW, raw))
+    win.classList.remove('left-closed')
+    setLeftSideW(w)
+    clampRight(w)
+  }
+  const up = () => {
+    document.body.classList.remove('is-resizing'); g.classList.remove('is-active')
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+    if (win.classList.contains('left-closed') || lastRaw < (fromClosed ? 40 : SIDE_SNAP)) { win.classList.add('left-closed'); setLeftSideW(prevW) }
+    else if (leftSideW < SIDE_MIN) { const w = Math.min(fromClosed ? Math.max(SIDE_MIN, prevW) : SIDE_MIN, maxW); setLeftSideW(w); clampRight(w) }
+  }
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+}
+$('#grip-left').addEventListener('pointerdown', (e) => startLeftResize(e, false))
+$('#edge-left').addEventListener('pointerdown', (e) => startLeftResize(e, true))
+$('#grip-left').addEventListener('dblclick', () => {
+  const maxW = maxLeftSideW()
+  if (maxW < SIDE_MIN) return
+  setLeftSideW(Math.min(SIDE_DEF, maxW))
+  fitPaneWidth()
+})
+
 // Pane-Breite ziehen; Doppelklick setzt die Breite zurück
 $('#grip').addEventListener('pointerdown', (e) => {
   e.preventDefault()
   const sx = e.clientX, w0 = $('#panes').getBoundingClientRect().width
-  document.body.classList.add('is-resizing')
-  const move = (m) => $('#window').style.setProperty('--chat-w', Math.min(innerWidth - leftW() - GRIP - treeMin, Math.max((panes.length > 1 ? PANE_TIGHT : PANE_OK) * panes.length, w0 + sx - m.clientX)) + 'px')
-  const up = () => { document.body.classList.remove('is-resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
+  const g = $('#grip'), win = $('#window').style
+  win.setProperty('--pane-min', TREE_TIGHT + 'px'); treeMin = TREE_TIGHT
+  document.body.classList.add('is-resizing'); g.classList.add('is-active')
+  const move = (m) => {
+    const maxC = Math.max(0, innerWidth - leftW() - GRIP - TREE_TIGHT)
+    const minC = Math.min(maxC, minPanesW())
+    win.setProperty('--chat-w', Math.min(maxC, Math.max(minC, w0 + sx - m.clientX)) + 'px')
+  }
+  const up = () => { document.body.classList.remove('is-resizing'); g.classList.remove('is-active'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
 })
-$('#grip').addEventListener('dblclick', fitPaneWidth)
+$('#grip').addEventListener('dblclick', () => { panes.forEach((p) => delete p.w); fitPaneWidth(); renderPanes(); save() })
 addEventListener('resize', fitPaneWidth)
 
 // ---------- Tooltips: eigene statt Browser-Titel, 400 ms Verzögerung, Tastenkürzel abgesetzt ----------
@@ -1243,25 +1506,37 @@ addEventListener('wheel', hideTip, { capture: true, passive: true })
 
 // ---------- Projekte als Tabs ----------
 const projects = Object.keys(DATA).map((name) => ({ name, full: true }))
-let activeProject = 0
+let activeProject = 0, homeOpen = false
 function renderTabs() {
   $('#tabs').innerHTML = projects.map((p, k) => `
-    <div class="tab${k === activeProject ? ' is-active' : ''}" role="tab" aria-selected="${k === activeProject}" data-tab="${k}" title="${esc(p.name)}"><span class="tab-name">${esc(p.name)}</span>
+    <div class="tab${!homeOpen && k === activeProject ? ' is-active' : ''}" role="tab" aria-selected="${!homeOpen && k === activeProject}" data-tab="${k}" title="${esc(p.name)}"><span class="tab-name">${esc(p.name)}</span>
       <button class="tab-close" data-tab-close="${k}" title="Projekt schließen">${icon('x')}</button></div>`).join('')
+  $('#home').classList.toggle('is-on', homeOpen)
+  $('#home').setAttribute('aria-pressed', homeOpen)
   const p = projects[activeProject]
   $('#window').classList.toggle('is-empty', !p.full)
   document.body.classList.toggle('is-empty-project', !p.full)
   $('#empty-project').hidden = !!p.full
   $('#empty-name').textContent = p.name
-  document.title = `${p.name} · Branch AI`
+  document.title = homeOpen ? 'Übersicht · Branch AI' : `${p.name} · Branch AI`
 }
 function activateProject(k) {
   if (k !== activeProject) mergeRun = null
   save()
-  const changed = k !== activeProject; activeProject = k; closeOverlays(); closeMerge(); selected.clear(); updateToolbar()
+  const changed = k !== activeProject, wasHome = homeOpen
+  activeProject = k; homeOpen = false
+  $('#window').hidden = false; $('#home-view').hidden = true
+  closeOverlays(); closeMerge(); selected.clear(); updateToolbar()
   if (!projects[k].full) showTree() // „Ersten Chat starten“ steht auf der Baumfläche, im Vollbild wäre es unsichtbar
-  if (changed && projects[k].full) loadProject(projects[k].name); else renderTabs()
+  if (changed && projects[k].full) loadProject(projects[k].name)
+  else { renderTabs(); if (wasHome && projects[k].full) { fitPaneWidth(); if (autoFit) fit() } }
   $('.tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+function openProjectByName(name) {
+  const k = projects.findIndex((p) => p.name === name)
+  if (k >= 0) return activateProject(k)
+  projects.push({ name, full: !!DATA[name] })
+  activateProject(projects.length - 1)
 }
 $('#tabs').addEventListener('click', (e) => {
   const close = e.target.closest('[data-tab-close]')
@@ -1269,11 +1544,294 @@ $('#tabs').addEventListener('click', (e) => {
     if (projects.length === 1) return toast('Ein Projekt bleibt immer offen')
     const k = +close.dataset.tabClose
     projects.splice(k, 1)
-    if (k === activeProject) { activeProject = -1; return activateProject(Math.max(0, k - 1)) }
+    if (k === activeProject) {
+      activeProject = Math.max(0, k - 1)
+      if (homeOpen) { renderTabs(); renderHome(); return save() }
+      const nextIdx = activeProject; activeProject = -1; return activateProject(nextIdx)
+    }
     if (activeProject > k) activeProject--
-    renderTabs(); return save()
+    renderTabs(); if (homeOpen) renderHome(); return save()
   }
   const tab = e.target.closest('[data-tab]'); if (tab) activateProject(+tab.dataset.tab)
+})
+
+// ---------- Usage-Indikator oben rechts (Lucas, 18.12.2026) ----------
+const USAGE_KEY = 'branch-ai-usage', USAGE_C = 2 * Math.PI * 6.5
+const usage = { session: 82, weekly: 54 }
+try { Object.assign(usage, JSON.parse(localStorage.getItem(USAGE_KEY))) } catch {}
+const usageLevel = (pct) => (pct >= 80 ? 'is-high' : pct >= 70 ? 'is-warn' : '')
+function renderUsage() {
+  const btn = $('#open-usage'), arc = $('#usage-arc')
+  if (!btn || !arc) return
+  const p = Math.max(0, Math.min(100, usage.session))
+  arc.style.strokeDasharray = USAGE_C.toFixed(2)
+  arc.style.strokeDashoffset = (USAGE_C * (1 - p / 100)).toFixed(2)
+  btn.classList.remove('is-warn', 'is-high')
+  const lvl = usageLevel(p); if (lvl) btn.classList.add(lvl)
+  btn.dataset.title = `Nutzung · ${p} %`
+  const pop = $('#usage-pop')
+  if (!pop || pop.hidden) return
+  const wLvl = usageLevel(usage.weekly)
+  const msgCount = branches ? Object.values(messages || {}).reduce((s, list) => s + list.filter((m) => m.r === 'user').length, 0) : 0
+  const openCount = branches ? branches.filter(hasCard).length : 0
+  pop.innerHTML = `
+    <div class="usage-head"><strong>Nutzung</strong><span class="usage-plan">${MODELS[prefs.model]}</span></div>
+    <div class="usage-meter">
+      <div class="usage-row"><span>Aktuelle Sitzung</span><span class="usage-pct ${lvl}">${p} %</span></div>
+      <div class="usage-bar ${lvl}"><i style="width:${p}%"></i></div>
+      <span class="usage-sub">Zurückgesetzt in 1 Std. 42 Min.</span>
+    </div>
+    <div class="usage-meter">
+      <div class="usage-row"><span>Wöchentliches Limit</span><span class="usage-pct ${wLvl}">${usage.weekly} %</span></div>
+      <div class="usage-bar ${wLvl}"><i style="width:${usage.weekly}%"></i></div>
+      <span class="usage-sub">Zurückgesetzt am Mo, 09:00</span>
+    </div>
+    <div class="usage-sep"></div>
+    <div class="usage-foot"><span>${msgCount} Nachrichten · ${openCount} offen</span><button class="btn btn-ghost" type="button" id="usage-settings">Modell …</button></div>`
+}
+function bumpUsage(s = 2, w = 1) {
+  usage.session = Math.min(100, usage.session + s)
+  usage.weekly = Math.min(100, usage.weekly + w)
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(usage)) } catch {}
+  renderUsage()
+}
+function closeUsage() {
+  const pop = $('#usage-pop'), btn = $('#open-usage')
+  if (!pop || pop.hidden) return
+  pop.hidden = true; btn.classList.remove('is-on'); btn.setAttribute('aria-expanded', 'false')
+}
+function toggleUsage() {
+  const pop = $('#usage-pop'), btn = $('#open-usage')
+  if (!pop.hidden) return closeUsage()
+  closeMenu(); hideTip()
+  pop.hidden = false; btn.classList.add('is-on'); btn.setAttribute('aria-expanded', 'true')
+  renderUsage()
+  const r = btn.getBoundingClientRect()
+  pop.style.top = r.bottom + 6 + 'px'
+  pop.style.right = Math.max(8, innerWidth - r.right) + 'px'
+}
+$('#open-usage').addEventListener('click', toggleUsage)
+$('#usage-pop').addEventListener('click', (e) => {
+  if (e.target.closest('#usage-settings')) { closeUsage(); settingsTab = 'model'; openSettings() }
+})
+
+// ---------- Startseite: Projektübersicht wie in Figma (Lucas, 18.12.2026) ----------
+const STARS_KEY = 'branch-ai-stars'
+const starred = new Set(['Café-Landingpage'])
+try { const st = JSON.parse(localStorage.getItem(STARS_KEY)); if (Array.isArray(st)) { starred.clear(); st.forEach((n) => starred.add(n)) } } catch {}
+const saveStars = () => { try { localStorage.setItem(STARS_KEY, JSON.stringify([...starred])) } catch {} }
+let homeSection = 'recents', homeSort = 'recent', homeLayout = 'grid', homeQuery = ''
+// Sortierung und eigene Reihenfolge bleiben über den Neustart erhalten
+const HOME_SORTS = { recent: 'Zuletzt geändert', alpha: 'Alphabetisch', custom: 'Eigene Reihenfolge' }
+const HOME_SORT_KEY = 'branch-ai-home-sort'
+let homeOrder = []
+try { const s = JSON.parse(localStorage.getItem(HOME_SORT_KEY)); if (HOME_SORTS[s?.sort]) homeSort = s.sort; if (Array.isArray(s?.order)) homeOrder = s.order } catch {}
+const saveHomeSort = () => { try { localStorage.setItem(HOME_SORT_KEY, JSON.stringify({ sort: homeSort, order: homeOrder })) } catch {} }
+function sortHome(list) {
+  if (homeSort === 'alpha') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  const recent = [...list].sort((a, b) => a.order - b.order)
+  // Neue Projekte fehlen in der eigenen Reihenfolge (-1) und stehen deshalb vorn
+  return homeSort === 'custom' ? recent.sort((a, b) => homeOrder.indexOf(a.name) - homeOrder.indexOf(b.name)) : recent
+}
+const HOME_NAV = [
+  ['recents', 'Zuletzt', 'clock'],
+  ['all', 'Alle Projekte', 'grid'],
+  ['starred', 'Angepinnt', 'pin'],
+  ['trash', 'Papierkorb', 'trash'],
+]
+const HOME_FOLDERS = [
+  ['folder:Dokumente/Projekte', 'Projekte', 'folder'],
+]
+function allHomeProjects() {
+  const fsMeta = new Map()
+  for (const [dir, list] of Object.entries(fs)) list.forEach(([name, updated]) => fsMeta.set(name, { updated, folder: dir }))
+  const map = new Map()
+  const add = (name, order) => {
+    if (map.has(name)) return
+    const meta = fsMeta.get(name) || { updated: 'Gerade eben', folder: 'Dokumente/Projekte' }
+    map.set(name, { name, ...meta, order, hasData: !!DATA[name] })
+  }
+  projects.forEach((p, idx) => add(p.name, idx))
+  Object.keys(DATA).forEach((name, idx) => add(name, idx + 10))
+  return [...map.values()]
+}
+function projectPreviewSvg(name) {
+  const d = DATA[name]
+  if (!d?.branches?.length) return `<div class="home-thumb-empty">${icon('folder')}<span>Noch kein Chat</span></div>`
+  const list = d.branches, gMap = layoutTree(list, { persist: false })
+  const root = list.find((b) => !b.parent), main = list.find(isMain) || root
+  const minX = 0, maxX = Math.max(...[...gMap.values()].map(rightOf)) + 36
+  const ys = [...gMap.values()].map((g) => g.y)
+  const minY = Math.min(...ys) - 56, maxY = Math.max(...ys) + 86
+  const vbW = Math.max(400, maxX - minX), vbH = Math.max(240, maxY - minY)
+  const pid = 'mdot-' + ++projectPreviewSvg.seq
+  let shapes = ''
+  const ordered = [...list.filter((b) => b !== main), main]
+  for (const b of ordered) {
+    const g = gMap.get(b.id), Y = g.y, end = endOf(g), isM = b === main
+    const cls = isM ? 'mini-main' : 'mini-branch' + (b.state === 'discarded' ? ' is-discarded' : '')
+    if (b.parent) shapes += `<path class="${cls}" d="${curve(g.sx, gMap.get(b.parent).y, g.x0, Y)}"/>`
+    const bend = g.mx == null ? end : Math.max(end, g.mx - STEP)
+    if (bend > g.x0) shapes += `<line class="${cls}" x1="${g.x0}" y1="${Y}" x2="${bend}" y2="${Y}"/>`
+    if (g.mx != null) shapes += `<path class="${cls}" d="${curve(bend, Y, g.mx, g.my)}"/>`
+    if (g.cx != null) shapes += `<line class="${cls}" x1="${end}" y1="${Y}" x2="${g.cx}" y2="${Y}"/>`
+    if (g.dot) shapes += `<circle class="mini-node ${isM ? 'is-start' : ''}" cx="${g.x0}" cy="${Y}" r="5"/>`
+    g.xs.forEach((X) => { shapes += `<circle class="mini-node ${isM ? 'is-main' : ''}" cx="${X}" cy="${Y}" r="5"/>` })
+    if (g.cx != null) {
+      shapes += `<rect class="mini-card ${isM ? 'is-main' : ''}" x="${g.cx}" y="${Y - 22}" width="${CARD_W}" height="68" rx="10"/>`
+      shapes += `<rect class="mini-bar is-title" x="${g.cx + 14}" y="${Y - 8}" width="84" height="8" rx="4"/>`
+      shapes += `<rect class="mini-bar" x="${g.cx + 14}" y="${Y + 10}" width="128" height="6" rx="3"/>`
+      shapes += `<rect class="mini-bar" x="${g.cx + 14}" y="${Y + 24}" width="102" height="6" rx="3"/>`
+    }
+  }
+  return `<svg class="mini-tree" viewBox="${minX} ${minY} ${vbW} ${vbH}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <defs><pattern id="${pid}" class="mini-dots" patternUnits="userSpaceOnUse" width="44" height="44"><circle cx="22" cy="22" r="2"/></pattern></defs>
+    <rect x="${minX}" y="${minY}" width="${vbW}" height="${vbH}" fill="url(#${pid})"/>${shapes}</svg>`
+}
+projectPreviewSvg.seq = 0
+function projectSubtitle(item) {
+  const d = DATA[item.name]
+  if (!d?.branches?.length) return `Bearbeitet · ${item.updated}`
+  const open = d.branches.filter(hasCard).length
+  return `${d.branches.length} Branches · ${open} offen · ${item.updated}`
+}
+function renderHome() {
+  const all = allHomeProjects()
+  const navBtn = ([id, label, ico]) => {
+    const count = id === 'starred' ? all.filter((p) => starred.has(p.name)).length
+      : id === 'all' ? all.length
+      : id.startsWith('folder:') ? all.filter((p) => p.folder === id.slice(7)).length : 0
+    return `<button class="home-nav-btn${homeSection === id ? ' is-active' : ''}" type="button" data-home-sec="${id}">${icon(ico)}<span>${label}</span>${count ? `<span class="home-nav-count">${count}</span>` : ''}</button>`
+  }
+  $('#home-nav').innerHTML = HOME_NAV.map(navBtn).join('') + '<div class="home-nav-sep"></div><div class="home-nav-label">Ordner</div>' + HOME_FOLDERS.map(navBtn).join('')
+  const titleMap = Object.fromEntries([...HOME_NAV, ...HOME_FOLDERS].map(([id, l]) => [id, l]))
+  $('#home-title').textContent = titleMap[homeSection] || 'Übersicht'
+  $('#home-sort-label').textContent = HOME_SORTS[homeSort]
+  document.querySelectorAll('[data-home-layout]').forEach((b) => b.classList.toggle('is-on', b.dataset.homeLayout === homeLayout))
+  let list = homeSection === 'trash' ? []
+    : homeSection === 'starred' ? all.filter((p) => starred.has(p.name))
+    : homeSection.startsWith('folder:') ? all.filter((p) => p.folder === homeSection.slice(7))
+    : all
+  const q = homeQuery.trim().toLowerCase()
+  if (q) list = list.filter((p) => p.name.toLowerCase().includes(q))
+  list = sortHome(list)
+  const grid = $('#home-grid')
+  grid.classList.toggle('is-list', homeLayout === 'list')
+  grid.classList.toggle('is-sortable', homeSort === 'custom')
+  if (!list.length) {
+    grid.innerHTML = `<div class="home-empty"><strong>${homeSection === 'trash' ? 'Der Papierkorb ist leer.' : q ? `Keine Treffer für „${esc(homeQuery)}“` : 'Noch keine Projekte hier.'}</strong><span>${homeSection === 'starred' ? 'Klicke auf die Stecknadel an einem Projekt, um es hier zu sammeln.' : 'Leg über „Neues Projekt“ einen neuen Ordner an.'}</span></div>`
+    return
+  }
+  grid.innerHTML = list.map((item) => `
+    <div class="home-card" role="button" tabindex="0" data-home-open="${esc(item.name)}">
+      <div class="home-thumb">${projectPreviewSvg(item.name)}</div>
+      <div class="home-card-foot">
+        <span class="home-card-ico" aria-hidden="true">${icon('branch')}</span>
+        <div class="home-card-meta">
+          <span class="home-card-name">${esc(item.name)}</span>
+          <span class="home-card-sub">${esc(projectSubtitle(item))}</span>
+        </div>
+        <button class="home-star${starred.has(item.name) ? ' is-on' : ''}" type="button" data-home-star="${esc(item.name)}" aria-label="${starred.has(item.name) ? 'Loslösen' : 'Anpinnen'}" data-title="${starred.has(item.name) ? 'Loslösen' : 'Anpinnen'}">${icon('pin')}</button>
+      </div>
+    </div>`).join('')
+}
+function setHome(open) {
+  if (homeOpen === open) return
+  homeOpen = open
+  closeOverlays(); closeMerge()
+  $('#window').hidden = homeOpen
+  $('#home-view').hidden = !homeOpen
+  renderTabs()
+  if (homeOpen) renderHome()
+  else { fitPaneWidth(); if (autoFit) fit() }
+}
+$('#home').addEventListener('click', () => setHome(!homeOpen))
+$('#home-new').addEventListener('click', openFinder)
+$('#home-search').addEventListener('input', (e) => { homeQuery = e.target.value; renderHome() })
+$('#home-nav').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-home-sec]'); if (!b) return
+  homeSection = b.dataset.homeSec; renderHome()
+})
+$('#home-sort').addEventListener('click', (e) => {
+  const btn = e.currentTarget
+  if (!$('#menu').hidden && menuAnchor === btn) return closeMenu()
+  const opt = (v, l) => [`<span class="switch-check">${homeSort === v ? icon('check') : ''}</span><span class="switch-name">${l}</span>`, () => {
+    if (v === 'custom' && !homeOrder.length) homeOrder = sortHome(allHomeProjects()).map((p) => p.name) // startet mit dem, was gerade zu sehen ist
+    homeSort = v; saveHomeSort(); renderHome()
+  }]
+  openMenu(btn, Object.entries(HOME_SORTS).map(([v, l]) => opt(v, l)))
+})
+document.querySelectorAll('[data-home-layout]').forEach((b) => b.addEventListener('click', () => { homeLayout = b.dataset.homeLayout; renderHome() }))
+// Eigene Reihenfolge: Karte ziehen, die anderen rücken nach
+let homeDrag = null
+function moveHomeDrag() {
+  const { card, grid, px, py, gx, gy } = homeDrag, r = grid.getBoundingClientRect(), x = px - r.left, y = py - r.top
+  const cards = [...grid.children], at = cards.indexOf(card)
+  const to = cards.findIndex((c) => c !== card && x >= c.offsetLeft && x < c.offsetLeft + c.offsetWidth && y >= c.offsetTop && y < c.offsetTop + c.offsetHeight)
+  if (to >= 0) {
+    const rest = cards.filter((c) => c !== card), before = rest.map((c) => c.getBoundingClientRect())
+    cards[to][to > at ? 'after' : 'before'](card)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) rest.forEach((c, k) => {
+      c.getAnimations().forEach((a) => a.cancel())
+      const now = c.getBoundingClientRect(), dx = before[k].left - now.left, dy = before[k].top - now.top
+      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.165, .84, .44, 1)' })
+    })
+  }
+  card.style.setProperty('--drag-x', x - gx - card.offsetLeft + 'px')
+  card.style.setProperty('--drag-y', y - gy - card.offsetTop + 'px')
+}
+function endHomeDrag(keep) {
+  const { card, grid, on } = homeDrag
+  homeDrag = null
+  if (!on) return
+  if (!keep) return renderHome()
+  // Gefiltert (Suche, Ordner, Angepinnt) sind nicht alle Projekte zu sehen: nur neben dem sichtbaren Nachbarn einsetzen
+  const name = card.dataset.homeOpen, order = sortHome(allHomeProjects()).map((p) => p.name).filter((n) => n !== name)
+  const next = card.nextElementSibling?.dataset.homeOpen, prev = card.previousElementSibling?.dataset.homeOpen
+  order.splice(next ? order.indexOf(next) : prev ? order.indexOf(prev) + 1 : 0, 0, name)
+  homeOrder = order; saveHomeSort()
+  const from = getComputedStyle(card).transform
+  card.classList.remove('is-dragging'); card.style.removeProperty('--drag-x'); card.style.removeProperty('--drag-y')
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) card.animate([{ transform: from }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.165, .84, .44, 1)' })
+  // Der Klick direkt nach dem Loslassen soll das Projekt nicht öffnen
+  const block = (e) => { e.stopPropagation(); e.preventDefault() }
+  grid.addEventListener('click', block, { capture: true, once: true })
+  setTimeout(() => grid.removeEventListener('click', block, true))
+}
+$('#home-grid').addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.home-card')
+  if (homeSort !== 'custom' || e.button || !card || e.target.closest('[data-home-star]')) return
+  homeDrag = { card, grid: e.currentTarget, id: e.pointerId, x: e.clientX, y: e.clientY, on: false }
+})
+addEventListener('pointermove', (e) => {
+  const d = homeDrag
+  if (!d || e.pointerId !== d.id) return
+  if (!d.card.isConnected) { homeDrag = null; return }
+  d.px = e.clientX; d.py = e.clientY
+  if (!d.on) {
+    if (Math.hypot(d.px - d.x, d.py - d.y) < 5) return
+    const r = d.grid.getBoundingClientRect()
+    d.on = true; d.gx = d.x - r.left - d.card.offsetLeft; d.gy = d.y - r.top - d.card.offsetTop
+    d.card.classList.add('is-dragging'); d.grid.setPointerCapture(d.id); hideTip()
+  }
+  moveHomeDrag()
+})
+addEventListener('pointerup', (e) => { if (homeDrag?.id === e.pointerId) endHomeDrag(true) })
+addEventListener('pointercancel', (e) => { if (homeDrag?.id === e.pointerId) endHomeDrag(false) })
+$('.home-body').addEventListener('scroll', () => { if (homeDrag?.on) moveHomeDrag() })
+$('#home-grid').addEventListener('click', (e) => {
+  const star = e.target.closest('[data-home-star]')
+  if (star) {
+    e.stopPropagation()
+    const n = star.dataset.homeStar
+    if (!starred.delete(n)) starred.add(n)
+    saveStars(); return renderHome()
+  }
+  const card = e.target.closest('[data-home-open]')
+  if (card) openProjectByName(card.dataset.homeOpen)
+})
+$('#home-grid').addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-home-open]')) { e.preventDefault(); openProjectByName(e.target.dataset.homeOpen) }
 })
 
 // ---------- Finder: Ordner öffnen oder anlegen ----------
@@ -1360,7 +1918,7 @@ setMode(location.hash.includes('dark') ? 'dark' : storedMode || 'light')
 restore()
 if (projects[activeProject]?.full && DATA[projects[activeProject].name]) loadProject(projects[activeProject].name)
 restoreView()
-fitPaneWidth(); render(); renderTabs(); applyView()
+fitPaneWidth(); render(); renderTabs(); renderUsage(); applyView()
 if (location.hash.includes('merge')) openMerge()
 
 // ---------- Neue Version: lädt sich selbst neu, sobald man zum Tab zurückkehrt (Lucas, 18.12.2026) ----------
@@ -1370,7 +1928,7 @@ const VERSION = versionIn(document.documentElement.innerHTML)
 const isBusy = () => mergeRun || drag || picking || scrimOpen() || $('.title-input') || Object.values(messages).some((list) => list.some((m) => m.typing))
 function reloadNow() {
   if (saveTimer) saveNow() // nur Ungespeichertes: ein alter Tab soll den Stand eines neueren nicht überschreiben
-  sessionStorage.setItem(VIEW_KEY, JSON.stringify({ activeProject, panes, focus, full: $('#window').classList.contains('chat-full') }))
+  sessionStorage.setItem(VIEW_KEY, JSON.stringify({ activeProject, panes, focus, full: $('#window').classList.contains('chat-full'), leftOpen: !$('#window').classList.contains('left-closed'), sideW: leftSideW, home: homeOpen }))
   location.reload()
 }
 let checking = false

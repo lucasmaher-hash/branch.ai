@@ -53,7 +53,7 @@ async function cleanFiles() {
 function renderSide() {
   const del = (it) => `<button class="icon-btn side-x" type="button" data-side-del aria-label="${esc(it.name)} löschen" data-title="Löschen"><svg class="icon"><use href="#i-x"/></svg></button>`
   const row = (it, ico, sub = '') => `<button class="sb-row sb-state${it.open ? ' is-active' : ''}" type="button" data-side-open${it.type === 'note' ? ` aria-expanded="${!!it.open}"` : ''}>${icon(ico)}<span class="label">${esc(it.name)}</span>${sub ? `<span class="side-sub">${esc(sub)}</span>` : ''}</button>`
-  sideEl.innerHTML = side.map((it) => `<div class="side-item ${isImage(it) ? 'side-image' : 'side-' + it.type}${it.open ? ' is-open' : ''}" data-side="${it.id}">${
+  sideEl.innerHTML = side.map((it) => `<div class="side-item ${isImage(it) ? 'side-image' : 'side-' + it.type}${it.type === 'note' ? ' side-md' : ''}${it.open ? ' is-open' : ''}" data-side="${it.id}">${
     it.type === 'note' ? row(it, 'doc') + `<textarea class="side-text" rows="1" placeholder="Schreib etwas …" aria-label="${esc(it.name)}"></textarea>`
     : it.type === 'link' ? `<a class="sb-row sb-state" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" draggable="false" data-title="${esc(clip(it.url, 80))}">${icon('link')}<span class="label">${esc(it.name)}</span></a>`
     : isImage(it) ? `<button class="side-thumb" type="button" data-side-open aria-label="${esc(it.name)} groß ansehen"><img alt="" draggable="false"></button><span class="side-cap">${esc(it.name)}</span>`

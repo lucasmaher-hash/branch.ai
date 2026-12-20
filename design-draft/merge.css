@@ -9,7 +9,7 @@
 
 /* „Alle mergen“ oben rechts auf der Baumfläche (Lucas, 18.12.2026) */
 .merge-all { height: 28px; background: var(--bg-surface); box-shadow: var(--shadow-panel); }
-.merge-all:hover { background: var(--bg-hover); }
+.merge-all:hover { background: var(--bg-surface-hover); }
 .merge-all[aria-disabled="true"] { color: var(--text-disabled); }
 .window.is-empty .merge-all { display: none; }
 

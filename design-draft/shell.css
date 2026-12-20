@@ -43,14 +43,22 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 720px; m
 
 /* ---------- Raster unter der Leiste ---------- */
 .window {
-  --left-w: var(--sidebar-w);
+  --side-w: var(--sidebar-w);
+  --left-w: calc(var(--side-w) - 6px);
+  --left-grip: 6px;
+  position: relative;
   flex: 1; height: auto; min-height: 0; min-width: 0;
-  grid-template-columns: var(--left-w) minmax(var(--pane-min), 1fr) 6px var(--chat-w);
+  grid-template-columns: var(--left-w) var(--left-grip) minmax(var(--pane-min), 1fr) 6px var(--chat-w);
 }
-.window.left-closed { --left-w: 0px; }
-.window.left-closed .sidebar { border-right: 0; }
-.window.right-closed { grid-template-columns: var(--left-w) minmax(var(--pane-min), 1fr) 0px 0px; }
-.window.right-closed .grip, .window.right-closed .panes { visibility: hidden; }
+.window.left-closed { --left-w: 0px; --left-grip: 0px; }
+.window.left-closed .grip-left { visibility: hidden; }
+.window.right-closed { grid-template-columns: var(--left-w) var(--left-grip) minmax(var(--pane-min), 1fr) 0px 0px; }
+.window.right-closed #grip, .window.right-closed .panes { visibility: hidden; }
+/* Eingeklappt: am linken Rand ziehen holt die Leiste wieder heraus */
+.edge-left { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; z-index: 6; cursor: col-resize; }
+.edge-left::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: transparent; transition: background var(--dur-fast) var(--ease-out); }
+.edge-left:hover::before { background: var(--fill-accent); }
+.window.left-closed .edge-left { display: block; }
 
 /* ---------- Leeres Projekt ---------- */
 .empty-project {
@@ -64,7 +72,7 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 720px; m
 .window.is-empty .panes > * { display: none; }
 .window.is-empty .panes { align-items: center; justify-content: center; color: var(--text-muted); font-size: var(--size-footnote); }
 .window.is-empty .panes::before { content: "Kein Chat geöffnet"; }
-.window.is-empty #open-state { visibility: hidden; }
+.window.is-empty #side-state-wrap { display: none; }
 
 /* ---------- Finder-Dialog ---------- */
 .scrim {
@@ -144,6 +152,7 @@ body { display: flex; flex-direction: column; height: 100vh; min-width: 720px; m
 .side-head { height: 44px; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--pad-md); }
 .sidebar { min-width: 0; }
 .float-toggle { display: none; background: var(--bg-surface); box-shadow: var(--shadow-panel); width: 28px; height: 28px; }
+.float-toggle:hover { background: var(--bg-surface-hover); }
 .float-toggle.left { margin-right: auto; }
 .left-closed .float-toggle.left, .right-closed .float-toggle.right { display: inline-grid; }
 .finder-list { padding-top: var(--pad-md); }

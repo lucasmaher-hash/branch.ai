@@ -17,12 +17,12 @@
 
 .side-text {
   display: none; width: 100%; min-height: 72px; box-sizing: border-box;
-  padding: var(--pad-sm) var(--pad-md) var(--pad-lg); border: 0; outline: none; resize: none; overflow: hidden;
+  padding: var(--pad-md); border: 0; outline: none; resize: none; overflow: hidden;
   background: none; color: var(--text-primary); font: inherit; font-size: var(--size-body); line-height: var(--lh-body);
 }
 .side-note.is-open .side-text { display: block; }
 .side-text::placeholder { color: var(--text-muted); }
-.side-rename { width: 100%; height: var(--h-row); box-sizing: border-box; }
+.side-rename { margin-left: 0; width: 100%; height: var(--h-row); box-sizing: border-box; }
 
 .side-image { padding: var(--pad-xs) 0; }
 .side-thumb { display: block; width: 100%; border-radius: var(--radius); overflow: hidden; box-shadow: 0 0 0 1px var(--border); background: var(--bg-surface); cursor: zoom-in; }
@@ -30,6 +30,7 @@
 .side-image.is-lost .side-thumb img { visibility: hidden; }
 .side-cap { display: block; padding: 4px var(--pad-md) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--size-footnote); line-height: var(--lh-footnote); }
 .side-image .side-x { top: 10px; right: 6px; background: var(--bg-popover); box-shadow: var(--shadow-panel); }
+.side-image .side-x:hover, .preview .icon-btn:hover { background: var(--bg-surface-hover); }
 
 #side-add { color: var(--text-muted); }
 #side-add:hover { color: var(--text-primary); }
