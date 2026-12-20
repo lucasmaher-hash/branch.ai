@@ -1692,8 +1692,7 @@ projectPreviewSvg.seq = 0
 function projectSubtitle(item) {
   const d = DATA[item.name]
   if (!d?.branches?.length) return `Bearbeitet · ${item.updated}`
-  const open = d.branches.filter(hasCard).length
-  return `${d.branches.length} Branches · ${open} offen · ${item.updated}`
+  return `${d.branches.length} Branches · ${item.updated}`
 }
 function renderHome() {
   const all = allHomeProjects()
@@ -1726,7 +1725,6 @@ function renderHome() {
     <div class="home-card" role="button" tabindex="0" data-home-open="${esc(item.name)}">
       <div class="home-thumb">${projectPreviewSvg(item.name)}</div>
       <div class="home-card-foot">
-        <span class="home-card-ico" aria-hidden="true">${icon('branch')}</span>
         <div class="home-card-meta">
           <span class="home-card-name">${esc(item.name)}</span>
           <span class="home-card-sub">${esc(projectSubtitle(item))}</span>
